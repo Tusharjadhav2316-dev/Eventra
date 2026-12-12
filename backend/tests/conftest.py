@@ -98,3 +98,17 @@ def client(
 
     with TestClient(application) as test_client:
         yield test_client
+
+
+@pytest.fixture()
+def db_client(db_session: Session) -> Generator[TestClient, None, None]:
+    """Return a FastAPI TestClient bound to the rolled-back test db_session."""
+    application = create_app()
+
+    def _override_get_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    application.dependency_overrides[get_db] = _override_get_db
+
+    with TestClient(application) as test_client:
+        yield test_client
