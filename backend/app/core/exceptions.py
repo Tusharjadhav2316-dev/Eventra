@@ -8,3 +8,7 @@ class InvalidCredentialsError(Exception):
 
 class InvalidJWTConfigurationError(RuntimeError):
     """Raised when JWT signing configuration is missing, weak, or invalid."""
+
+
+class InvalidTokenError(Exception):
+    """Raised when an access token fails signature, expiration, or claim validation."""

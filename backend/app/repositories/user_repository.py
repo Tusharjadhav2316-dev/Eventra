@@ -9,6 +9,11 @@ def get_by_email(db: Session, email: str) -> User | None:
     return db.scalar(select(User).where(User.email == email))
 
 
+def get_by_id(db: Session, user_id: int) -> User | None:
+    """Fetch a user by primary key ID."""
+    return db.get(User, user_id)
+
+
 def create(
     db: Session,
     *,

@@ -7,6 +7,7 @@ from fastapi.security import HTTPBearer
 from pwdlib import PasswordHash
 
 from app.core.config import Settings, get_settings, validate_jwt_settings
+from app.core.exceptions import InvalidTokenError
 
 # Reusable HTTP Bearer scheme for upcoming JWT-protected routes.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -42,3 +43,37 @@ def create_access_token(
         "exp": expires_at,
     }
     return jwt.encode(payload, secret_key, algorithm=algorithm)
+
+
+def decode_access_token_subject(
+    token: str,
+    *,
+    settings: Settings | None = None,
+) -> int:
+    """Verify an HS256 JWT access token and return the canonical integer user ID."""
+    active_settings = settings or get_settings()
+    secret_key, algorithm, _ = validate_jwt_settings(active_settings)
+
+    try:
+        payload = jwt.decode(
+            token,
+            secret_key,
+            algorithms=[algorithm],
+            options={"require": ["sub", "exp"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise InvalidTokenError("Invalid or expired access token.") from exc
+
+    sub = payload.get("sub")
+    if not isinstance(sub, str) or not sub:
+        raise InvalidTokenError("Invalid token subject.")
+
+    try:
+        user_id = int(sub)
+    except ValueError as exc:
+        raise InvalidTokenError("Invalid token subject.") from exc
+
+    if user_id <= 0 or sub != str(user_id):
+        raise InvalidTokenError("Invalid token subject.")
+
+    return user_id
