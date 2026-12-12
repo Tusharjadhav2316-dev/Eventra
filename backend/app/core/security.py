@@ -1,7 +1,12 @@
-"""Security primitives for password hashing and future authentication."""
+"""Security primitives for password hashing and JWT access-token generation."""
 
+from datetime import UTC, datetime, timedelta
+
+import jwt
 from fastapi.security import HTTPBearer
 from pwdlib import PasswordHash
+
+from app.core.config import Settings, get_settings, validate_jwt_settings
 
 # Reusable HTTP Bearer scheme for upcoming JWT-protected routes.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -18,3 +23,22 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a plaintext password against its stored Argon2 hash."""
     return password_hasher.verify(plain_password, hashed_password)
+
+
+def create_access_token(
+    subject: int | str,
+    *,
+    settings: Settings | None = None,
+) -> str:
+    """Create a signed HS256 JWT access token with UTC iat and exp claims."""
+    active_settings = settings or get_settings()
+    secret_key, algorithm, expire_minutes = validate_jwt_settings(active_settings)
+
+    issued_at = datetime.now(UTC)
+    expires_at = issued_at + timedelta(minutes=expire_minutes)
+    payload = {
+        "sub": str(subject),
+        "iat": issued_at,
+        "exp": expires_at,
+    }
+    return jwt.encode(payload, secret_key, algorithm=algorithm)

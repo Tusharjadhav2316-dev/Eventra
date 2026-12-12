@@ -1,11 +1,11 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import DuplicateEmailError
-from app.core.security import hash_password
+from app.core.exceptions import DuplicateEmailError, InvalidCredentialsError
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.repositories import user_repository
-from app.schemas.auth import RegisterRequest
+from app.schemas.auth import LoginRequest, RegisterRequest
 
 POSTGRES_UNIQUE_VIOLATION = "23505"
 USER_EMAIL_CONSTRAINTS = frozenset({"ix_users_email", "uq_users_email"})
@@ -45,3 +45,12 @@ def register_user(db: Session, payload: RegisterRequest) -> User:
 
     db.refresh(user)
     return user
+
+
+def authenticate_user(db: Session, payload: LoginRequest) -> str:
+    """Verify user credentials via Argon2 and issue a signed JWT access token."""
+    user = user_repository.get_by_email(db, payload.email)
+    if user is None or not verify_password(payload.password, user.hashed_password):
+        raise InvalidCredentialsError("Invalid email or password.")
+
+    return create_access_token(subject=user.id)
