@@ -167,10 +167,11 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
 
   return (
     <form noValidate onSubmit={handleSubmit} className="space-y-5">
+      <p className="text-xs text-slate-500">All fields are required.</p>
       {formError && <ErrorAlert message={formError} />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="event-code"
             className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -181,6 +182,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
             id="event-code"
             name="event_code"
             type="text"
+            required
             value={eventCode}
             onChange={(e) => setEventCode(e.target.value)}
             aria-invalid={Boolean(fieldErrors.event_code)}
@@ -195,7 +197,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
           )}
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="event-category"
             className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -206,6 +208,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
             id="event-category"
             name="category"
             type="text"
+            required
             list="admin-event-category-presets"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
@@ -227,7 +230,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
         </div>
       </div>
 
-      <div>
+      <div className="min-w-0">
         <label
           htmlFor="event-name"
           className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -238,6 +241,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
           id="event-name"
           name="name"
           type="text"
+          required
           value={name}
           onChange={(e) => setName(e.target.value)}
           aria-invalid={Boolean(fieldErrors.name)}
@@ -252,7 +256,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
         )}
       </div>
 
-      <div>
+      <div className="min-w-0">
         <label
           htmlFor="event-venue"
           className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -263,6 +267,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
           id="event-venue"
           name="venue"
           type="text"
+          required
           value={venue}
           onChange={(e) => setVenue(e.target.value)}
           aria-invalid={Boolean(fieldErrors.venue)}
@@ -277,8 +282,8 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="sm:col-span-1">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="min-w-0 sm:col-span-2">
           <label
             htmlFor="event-datetime"
             className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -289,6 +294,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
             id="event-datetime"
             name="event_datetime"
             type="datetime-local"
+            required
             value={eventDatetime}
             onChange={(e) => setEventDatetime(e.target.value)}
             aria-invalid={Boolean(fieldErrors.event_datetime)}
@@ -304,7 +310,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
           )}
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="event-price"
             className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -317,6 +323,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
             type="number"
             min="0"
             step="0.01"
+            required
             value={ticketPrice}
             onChange={(e) => setTicketPrice(e.target.value)}
             aria-invalid={Boolean(fieldErrors.ticket_price)}
@@ -331,7 +338,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
           )}
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="event-seats"
             className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -344,6 +351,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
             type="number"
             min="0"
             step="1"
+            required
             value={availableSeats}
             onChange={(e) => setAvailableSeats(e.target.value)}
             aria-invalid={Boolean(fieldErrors.available_seats)}
@@ -373,10 +381,10 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-5">
+      <div className="flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
         <Link
           to="/admin"
-          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
         >
           Cancel
         </Link>
@@ -384,7 +392,7 @@ export function EventForm({ mode, initialEvent, onSubmitPayload }: EventFormProp
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {submitLabel}
         </button>

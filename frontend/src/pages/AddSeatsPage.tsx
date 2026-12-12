@@ -171,10 +171,12 @@ export function AddSeatsPage() {
 
         {!isLoading && !loadError && event && (
           <div className="space-y-6">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">{event.name}</h2>
-                <span className="font-mono text-xs font-medium text-slate-600">
+                <h2 className="min-w-0 break-words text-base font-semibold text-slate-900">
+                  {event.name}
+                </h2>
+                <span className="break-all font-mono text-xs font-medium text-slate-600">
                   {event.event_code}
                 </span>
               </div>
@@ -239,6 +241,7 @@ export function AddSeatsPage() {
                   type="number"
                   min={1}
                   step={1}
+                  required
                   inputMode="numeric"
                   value={seatsInput}
                   onChange={(e) => {
@@ -268,10 +271,10 @@ export function AddSeatsPage() {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4">
+              <div className="flex flex-col-reverse gap-2.5 border-t border-slate-100 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-3">
                 <Link
                   to="/admin"
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
                 >
                   Back to Dashboard
                 </Link>
@@ -279,7 +282,7 @@ export function AddSeatsPage() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                 >
                   <PlusCircle className="h-4 w-4" aria-hidden="true" />
                   <span>{isSubmitting ? 'Adding Seats...' : 'Add Seats'}</span>

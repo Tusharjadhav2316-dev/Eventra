@@ -11,9 +11,9 @@ interface AdminEventTableProps {
 
 export function AdminEventTable({ events, onRequestDelete }: AdminEventTableProps) {
   return (
-    <div className="md:overflow-x-auto md:rounded-xl md:border md:border-slate-200 md:bg-white md:shadow-xs">
-      <table className="block w-full border-collapse text-left text-sm md:table">
-        <thead className="hidden border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 md:table-header-group">
+    <div className="lg:overflow-x-auto lg:rounded-xl lg:border lg:border-slate-200 lg:bg-white lg:shadow-xs">
+      <table className="block w-full border-collapse text-left text-sm lg:table">
+        <thead className="hidden border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 lg:table-header-group">
           <tr>
             <th scope="col" className="px-4 py-3.5">
               Event
@@ -36,50 +36,52 @@ export function AdminEventTable({ events, onRequestDelete }: AdminEventTableProp
           </tr>
         </thead>
 
-        <tbody className="block space-y-4 md:table-row-group md:space-y-0 md:divide-y md:divide-slate-200">
+        <tbody className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:table-row-group lg:divide-y lg:divide-slate-200">
           {events.map((event) => {
             const seatBadge = getSeatAvailabilityBadge(event.available_seats)
 
             return (
               <tr
                 key={event.id}
-                className="block rounded-xl border border-slate-200 bg-white p-4 shadow-xs md:table-row md:rounded-none md:border-0 md:p-0 md:shadow-none md:hover:bg-slate-50/70"
+                className="flex min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-xs lg:table-row lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none lg:hover:bg-slate-50/70"
               >
-                <td className="flex items-start justify-between gap-2 pb-2 md:table-cell md:px-4 md:py-4">
-                  <span className="text-xs font-semibold uppercase text-slate-500 md:hidden">
+                <td className="flex min-w-0 flex-col gap-1 pb-2.5 lg:table-cell lg:px-4 lg:py-4">
+                  <span className="text-xs font-semibold uppercase text-slate-500 lg:hidden">
                     Event
                   </span>
-                  <div className="text-right md:text-left">
-                    <div className="font-semibold text-slate-900">{event.name}</div>
-                    <div className="mt-0.5 font-mono text-xs text-slate-500">
+                  <div className="min-w-0">
+                    <div className="break-words font-semibold text-slate-900">
+                      {event.name}
+                    </div>
+                    <div className="mt-0.5 break-all font-mono text-xs text-slate-500">
                       {event.event_code}
                     </div>
                   </div>
                 </td>
 
-                <td className="flex items-start justify-between gap-2 py-2 md:table-cell md:px-4 md:py-4">
-                  <span className="text-xs font-semibold uppercase text-slate-500 md:hidden">
+                <td className="flex min-w-0 flex-col gap-1 py-2 lg:table-cell lg:px-4 lg:py-4">
+                  <span className="text-xs font-semibold uppercase text-slate-500 lg:hidden">
                     Category &amp; Venue
                   </span>
-                  <div className="text-right md:text-left">
-                    <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                  <div className="min-w-0">
+                    <span className="inline-flex max-w-full items-center break-words rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700">
                       {event.category}
                     </span>
-                    <div className="mt-1 text-slate-700">{event.venue}</div>
+                    <div className="mt-1 break-words text-slate-700">{event.venue}</div>
                   </div>
                 </td>
 
-                <td className="flex items-start justify-between gap-2 py-2 md:table-cell md:px-4 md:py-4">
-                  <span className="text-xs font-semibold uppercase text-slate-500 md:hidden">
+                <td className="flex min-w-0 flex-col gap-1 py-2 lg:table-cell lg:px-4 lg:py-4">
+                  <span className="text-xs font-semibold uppercase text-slate-500 lg:hidden">
                     Schedule
                   </span>
-                  <span className="text-right text-slate-700 md:text-left">
+                  <span className="text-slate-700">
                     {formatEventDateTime(event.event_datetime)}
                   </span>
                 </td>
 
-                <td className="flex items-center justify-between gap-2 py-2 md:table-cell md:px-4 md:py-4">
-                  <span className="text-xs font-semibold uppercase text-slate-500 md:hidden">
+                <td className="flex items-center justify-between gap-2 py-2 lg:table-cell lg:px-4 lg:py-4">
+                  <span className="text-xs font-semibold uppercase text-slate-500 lg:hidden">
                     Price
                   </span>
                   <span className="font-semibold tabular-nums text-slate-900">
@@ -87,8 +89,8 @@ export function AdminEventTable({ events, onRequestDelete }: AdminEventTableProp
                   </span>
                 </td>
 
-                <td className="flex items-center justify-between gap-2 py-2 md:table-cell md:px-4 md:py-4">
-                  <span className="text-xs font-semibold uppercase text-slate-500 md:hidden">
+                <td className="flex items-center justify-between gap-2 py-2 lg:table-cell lg:px-4 lg:py-4">
+                  <span className="text-xs font-semibold uppercase text-slate-500 lg:hidden">
                     Seats
                   </span>
                   <span
@@ -98,23 +100,23 @@ export function AdminEventTable({ events, onRequestDelete }: AdminEventTableProp
                   </span>
                 </td>
 
-                <td className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 md:mt-0 md:table-cell md:border-t-0 md:px-4 md:py-4 md:text-right">
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                <td className="mt-3 border-t border-slate-100 pt-3 lg:mt-0 lg:table-cell lg:border-t-0 lg:px-4 lg:py-4 lg:text-right">
+                  <div className="flex flex-wrap items-center gap-2 lg:justify-end">
                     <Link
                       to={`/admin/events/${event.id}/edit`}
                       aria-label={`Edit ${event.name}`}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 lg:min-h-10 lg:flex-none"
                     >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Edit</span>
                     </Link>
 
                     <Link
                       to={`/admin/events/${event.id}/seats`}
                       aria-label={`Add seats for ${event.name}`}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 lg:min-h-10 lg:flex-none"
                     >
-                      <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <PlusCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Add Seats</span>
                     </Link>
 
@@ -122,9 +124,9 @@ export function AdminEventTable({ events, onRequestDelete }: AdminEventTableProp
                       type="button"
                       aria-label={`Delete ${event.name}`}
                       onClick={() => onRequestDelete(event)}
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-1"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 focus-visible:ring-offset-1 lg:min-h-10 lg:flex-none"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Delete</span>
                     </button>
                   </div>

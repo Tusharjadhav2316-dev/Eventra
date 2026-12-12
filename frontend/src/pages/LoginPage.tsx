@@ -119,6 +119,7 @@ export function LoginPage() {
               id="login-email"
               name="email"
               type="email"
+              required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -149,6 +150,7 @@ export function LoginPage() {
               id="login-password"
               name="password"
               type="password"
+              required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}

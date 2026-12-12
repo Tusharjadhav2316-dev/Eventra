@@ -117,6 +117,7 @@ export function RegisterPage() {
               id="register-name"
               name="name"
               type="text"
+              required
               autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -147,6 +148,7 @@ export function RegisterPage() {
               id="register-email"
               name="email"
               type="email"
+              required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -177,6 +179,7 @@ export function RegisterPage() {
               id="register-password"
               name="password"
               type="password"
+              required
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -212,6 +215,7 @@ export function RegisterPage() {
               id="register-confirm-password"
               name="confirmPassword"
               type="password"
+              required
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
