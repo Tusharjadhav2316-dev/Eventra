@@ -87,13 +87,13 @@
 
 | ID | Scenario | Layer | Expected Outcome |
 | --- | --- | --- | --- |
-| CANC-01 | Successful owner cancellation before event starts | Integration | `200 OK`, `status` becomes `"CANCELLED"`, `event.available_seats` increases by `booking.tickets` |
-| CANC-02 | Customer attempts to cancel another user's booking | Integration | `403 Forbidden`, booking remains `"CONFIRMED"`, `available_seats` unchanged |
-| CANC-03 | Cancellation attempted after event has started | Integration | `409 Conflict`, booking remains `"CONFIRMED"`, `available_seats` unchanged |
-| CANC-04 | Duplicate cancellation on an already cancelled booking | Integration | `409 Conflict`, seats are NOT restored a second time |
+| CANC-01 | Successful owner cancellation before event starts | Integration | `200 OK`, `status` becomes `"CANCELLED"`, `event.available_seats` increases by `booking.tickets`; `tickets`, `unit_price`, `total_price`, and `booking_datetime` unchanged |
+| CANC-02 | Non-owner customer or admin attempts to cancel another user's booking | Integration | `403 Forbidden` (`"You are not authorized to cancel this booking."`), booking remains `"CONFIRMED"`, `available_seats` unchanged |
+| CANC-03 | Cancellation attempted at or after event start (`event_datetime <= now(UTC)`) | Integration | `409 Conflict` (`"Event has already started."`), booking remains `"CONFIRMED"`, `available_seats` unchanged |
+| CANC-04 | Duplicate cancellation on an already cancelled booking | Integration | `409 Conflict` (`"Booking is already cancelled."`), seats are NOT restored a second time |
 | CANC-05 | Seat restoration exactness | Integration | Book 3 of 10 seats (7 left) → cancel → `available_seats` returns to exactly 10 |
-| CANC-06 | Failed cancellation does not mutate inventory | Integration | Any rejected cancellation leaves `available_seats` identical |
-| CANC-07 | Cancelled booking remains visible in `GET /api/bookings/me` | Integration | Returned list includes the booking with `status="CANCELLED"` |
+| CANC-06 | Atomic rollback on mocked commit failure and real PostgreSQL `DataError` overflow | Integration | Both `booking.status` and `event.available_seats` roll back cleanly when commit fails |
+| CANC-07 | Cancelled booking remains visible in `GET /api/bookings/me` | Integration | Returned list includes both `CONFIRMED` and `CANCELLED` bookings ordered `(booking_datetime DESC, id DESC)` with nested `event` summaries |
 
 ---
 
@@ -103,9 +103,11 @@
 | --- | --- | --- | --- |
 | CONC-01 | **Simultaneous Last-Seat Booking:** Event has `available_seats = 1`. Two authenticated customers launch `POST /api/events/:id/book` (`tickets=1`) concurrently using `ThreadPoolExecutor` + `threading.Barrier(2)` against real PostgreSQL. | Multi-threaded HTTP / Service calls against PostgreSQL | 1. Exactly **1** request returns `201 Created` and **1** returns `409 Conflict`.<br>2. `event.available_seats == 0` (never `-1`).<br>3. Exactly **1** `CONFIRMED` booking row exists in `bookings`. |
 | CONC-02 | **Simultaneous Multi-Seat Contention:** Event has `available_seats = 5`. Five concurrent requests each try to book `2` tickets (`5 * 2 = 10` requested). | `ThreadPoolExecutor` + `Barrier(5)` against PostgreSQL | 1. At most **2** requests succeed (`4` seats booked); remaining **3** fail with `409 Conflict`.<br>2. Final `available_seats == 1`.<br>3. Sum of `CONFIRMED` booking tickets equals `4`. |
-| CONC-03 | **Simultaneous Duplicate Cancellation:** A confirmed booking of `3` tickets is targeted by two concurrent `POST /api/bookings/:id/cancel` calls from the owner (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Exactly **1** request returns `200 OK` and **1** returns `409 Conflict`.<br>2. `available_seats` increases by `3` **once**, never `6`.<br>3. Booking status is `"CANCELLED"`. |
+| CONC-03 | **Simultaneous Duplicate Cancellation:** A confirmed booking of `3` tickets is targeted by two concurrent `POST /api/bookings/{booking_id}/cancel` calls from the owner (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Exactly **1** request returns `200 OK` and **1** returns `409 Conflict`.<br>2. `available_seats` increases by `3` **once**, never `6`.<br>3. Booking status is `"CANCELLED"`. |
 | CONC-04 | **Simultaneous Admin Seat Addition:** An event (`available_seats = 50`) receives two concurrent `add_seats` calls (`+25` and `+30`) across independent PostgreSQL sessions (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Row-level locking (`SELECT ... FOR UPDATE`) serializes both updates.<br>2. Final `available_seats == 105` with zero lost updates. |
 | CONC-05 | **Simultaneous Mixed-Quantity Bookings:** Event has `available_seats = 10`. Five independent sessions request `[4, 4, 3, 2, 2]` tickets concurrently (`Barrier(5)`). | `ThreadPoolExecutor` + `Barrier(5)` against PostgreSQL HTTP sessions | 1. Only `201` and `409` responses occur; confirmed tickets `<= 10`.<br>2. Final `available_seats == 10 - sum(confirmed tickets)` with zero negative inventory or lost updates. |
+| CONC-06 | **Cancellation Concurrent with New Booking:** Event has `available_seats = 5`. Owner cancels `3`-ticket booking concurrently while another customer books `2` tickets (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL HTTP sessions | 1. Both operations serialize via the event row lock.<br>2. Final `available_seats == 6` with `2` confirmed and `3` cancelled tickets. |
+| CONC-07 | **Multiple Cancellations on Same Event:** Event has `available_seats = 1`. Three owners concurrently cancel confirmed bookings of `2`, `3`, and `4` tickets (`Barrier(3)`). | `ThreadPoolExecutor` + `Barrier(3)` against PostgreSQL HTTP sessions | 1. All 3 requests return `200 OK` and status `"CANCELLED"`.<br>2. Final `available_seats == 10` with zero lost seat restorations. |
 
 ---
 
@@ -146,8 +148,8 @@
 | **Phase 3** | Registration, Argon2 hashing, login, JWT creation/validation, `get_current_user`, `require_admin` — **Completed** | `AUTH-01` through `AUTH-10` |
 | **Phase 4** | Event CRUD (`POST`, `PUT`, `DELETE`), seat addition (`POST /api/events/{event_id}/seats`), public event discovery and search (`GET /api/events`, `GET /api/events/search`) — **Completed** | `EVT-01` through `EVT-14`, `SRCH-01` through `SRCH-09`, `CONC-04` |
 | **Phase 5** | Ticket Booking Engine (`POST /api/events/{event_id}/book`, `SELECT ... FOR UPDATE`, price snapshot, rollback safety) — **Completed** | `BOOK-01` through `BOOK-12` and `CONC-01`, `CONC-02`, `CONC-05` |
-| **Phase 6** | **Next:** Booking History (`GET /api/bookings/me`) and Cancellation (`POST /api/bookings/:id/cancel`) | `CANC-01` through `CANC-07` and `CONC-03` |
-| **Phase 7** | Frontend Development (React auth pages, event catalog, search bar, booking flow, history, admin dashboard) | `FE-01` through `FE-09` |
+| **Phase 6** | Booking History (`GET /api/bookings/me`), Cancellation (`POST /api/bookings/{booking_id}/cancel`), and End-to-End Lifecycle Integration (`test_booking_lifecycle.py` Scenarios A–F) — **Completed** | `CANC-01` through `CANC-07`, `CONC-03`, `CONC-06`, `CONC-07`, and E2E lifecycle |
+| **Phase 7** | **Next:** Frontend Development (React auth pages, event catalog, search bar, booking flow, history, admin dashboard) | `FE-01` through `FE-09` |
 | **Phase 8** | Frontend-backend Integration (live React → FastAPI → PostgreSQL end-to-end verification) | End-to-end verification of auth, search, booking, and cancellation in browser |
 | **Phase 9** | QA, Security and CI/CD (concurrency stress checks, GitHub Actions PostgreSQL CI verification) | Full `pytest --cov=app`, `ruff`, `npm test`, `npm run lint`, `npm run build` |
 | **Phase 10** | Deployment, Documentation and Interview Preparation (`README.md`, `screenshots/`, `prompts/`, final audit) | Final audit of Git history (`Co-authored-by` trailers), clean working tree, and documentation |

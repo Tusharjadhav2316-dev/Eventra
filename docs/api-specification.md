@@ -353,8 +353,8 @@
 
 ### `GET /api/bookings/me`
 - **Purpose:** Retrieve all bookings belonging to the authenticated user.
-- **Authentication:** Required (`Bearer` JWT).
-- **Authorization:** Returns only bookings where `booking.user_id == current_user.id`.
+- **Authentication:** Required (`Bearer` JWT via `get_current_user()`).
+- **Authorization:** Returns only bookings where `booking.user_id == current_user.id` (even admins only see their own bookings; client-supplied `user_id` query parameters are ignored).
 - **Example Successful Response (`200 OK`):**
 ```json
 [
@@ -378,17 +378,20 @@
   }
 ]
 ```
-- **Validation Rules:** Derived solely from authenticated JWT identity.
+- **Validation & Query Rules:**
+  - Derived solely from authenticated JWT identity (`current_user.id`); returns `[]` when no bookings exist.
+  - Returns both `CONFIRMED` and `CANCELLED` bookings ordered deterministically newest first: `(booking_datetime DESC, id DESC)`.
+  - Preserves original `tickets`, `unit_price`, and `total_price` snapshots regardless of subsequent event price edits; no pagination parameters (`limit`/`offset`).
 - **Possible Error Responses:**
-  - `401 Unauthorized`: Missing/invalid JWT.
+  - `401 Unauthorized`: Missing, malformed, or expired JWT (`WWW-Authenticate: Bearer`).
 
 ---
 
-### `POST /api/bookings/:id/cancel`
+### `POST /api/bookings/{booking_id}/cancel`
 - **Purpose:** Atomically cancel a confirmed booking before the event starts and restore booked seats once.
-- **Authentication:** Required (`Bearer` JWT).
-- **Authorization:** Booking owner only (`booking.user_id == current_user.id`).
-- **Path Parameter:** `id` (integer booking ID).
+- **Authentication:** Required (`Bearer` JWT via `get_current_user()`).
+- **Authorization:** Booking owner only (`booking.user_id == current_user.id`); non-owners (including admins) receive `403 Forbidden`.
+- **Path Parameter:** `booking_id` (integer booking ID).
 - **Request Body:** None required.
 - **Example Successful Response (`200 OK`):**
 ```json
@@ -403,13 +406,15 @@
   "status": "CANCELLED"
 }
 ```
-- **Validation Rules:**
-  - Booking must exist (`404`).
-  - Caller must be booking owner (`403`).
-  - Booking `status` must be `"CONFIRMED"` (`409` if already `"CANCELLED"`).
-  - Event must not have started: `event.event_datetime > now(UTC)` (`409`).
+- **Validation & Transaction Rules:**
+  - Acquires `SELECT ... FOR UPDATE` row locks in deterministic order (`bookings` first, then `events`, both with `populate_existing=True`) inside the existing SQLAlchemy transaction.
+  - Booking must exist (`404`: `"Booking not found."`).
+  - Caller must be booking owner (`403`: `"You are not authorized to cancel this booking."`).
+  - Booking `status` must be `"CONFIRMED"` (`409`: `"Booking is already cancelled."`).
+  - Event must not have started (`event.event_datetime <= now(UTC)` rejected with `409`: `"Event has already started."`).
+  - Restores `booking.tickets` to `event.available_seats` and marks `booking.status = "CANCELLED"` atomically without altering `tickets`, `unit_price`, `total_price`, or `booking_datetime`.
 - **Possible Error Responses:**
-  - `401 Unauthorized`: Missing/invalid JWT.
-  - `403 Forbidden`: Booking belongs to another user.
-  - `404 Not Found`: Booking ID does not exist.
-  - `409 Conflict`: Booking already cancelled or event has already started.
+  - `401 Unauthorized`: Missing, malformed, or expired JWT (`WWW-Authenticate: Bearer`).
+  - `403 Forbidden`: Booking belongs to another user (`"You are not authorized to cancel this booking."`).
+  - `404 Not Found`: Booking ID does not exist (`"Booking not found."`).
+  - `409 Conflict`: Booking already cancelled (`"Booking is already cancelled."`) or event has already started (`"Event has already started."`).

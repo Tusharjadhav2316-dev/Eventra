@@ -15,8 +15,8 @@ Every requirement derived from the assignment specification is categorized below
 | **3. Authentication** | `POST /api/auth/register` and `POST /api/auth/login`; Argon2 password hashing; JWT bearer token issuance and validation on protected routes. **[Requirement]** |
 | **4. Authorization** | Two distinct roles (`customer`, `admin`); only `admin` can create, update, delete, or add seats to events; only authenticated users can access protected routes; customers can view/cancel only their own bookings. **[Requirement]** Public self-registration always assigns `customer`; admins are provisioned via seed/CLI rather than self-registration. **[Implementation Decision]** |
 | **5. Event Management** | `POST /api/events`, `GET /api/events`, `GET /api/events/search`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/{event_id}/seats`; unique `event_code`; non-negative prices and seat counts. **[Requirement]** Public read access on `GET /api/events` and `GET /api/events/search` so visitors can browse upcoming events before signing in. **[Implementation Decision]** |
-| **6. Booking** | `POST /api/events/:id/book`; integer `tickets >= 1`; `tickets <= available_seats`; event must not have started; record user, event, quantity, booking-time `unit_price` and `total_price`, UTC timestamp, and status; rejected booking must never alter `available_seats`. **[Requirement + Confirmed Decision on `unit_price`]** |
-| **7. Cancellation** | `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`; owner-only cancellation; must occur before event starts; idempotency protection (cannot cancel twice); restore seats exactly once; cancelled booking stays visible in history. **[Requirement]** |
+| **6. Booking** | `POST /api/events/{event_id}/book`; strict integer `tickets >= 1`; `tickets <= available_seats`; event must not have started; record user, event, quantity, booking-time `unit_price` and `total_price`, UTC timestamp, and status; rejected booking must never alter `available_seats`. **[Requirement + Confirmed Decision on `unit_price`]** |
+| **7. Cancellation** | `GET /api/bookings/me`, `POST /api/bookings/{booking_id}/cancel`; owner-only cancellation; must occur before event starts; idempotency protection (cannot cancel twice); restore seats exactly once; cancelled booking stays visible in history. **[Requirement]** |
 | **8. Frontend** | React + TypeScript + Vite + Tailwind CSS + React Router + Axios + Lucide React; responsive UI for authentication, event browsing/search, booking, booking history/cancellation, and admin event management. **[Requirement]** |
 | **9. Database** | PostgreSQL with SQLAlchemy 2.x and Alembic migrations; `User`, `Event`, and `Booking` entities; `Decimal`/`Numeric` for currency; UTC timestamps; unique `email` and `event_code`; foreign keys, indexes, and `CHECK` constraints. **[Requirement]** |
 | **10. Testing & TDD** | Strict Red → Green → Refactor workflow; Pytest + HTTPX for backend unit/integration/concurrency tests; Vitest + React Testing Library for frontend component tests; isolated test database. **[Requirement]** |
@@ -44,9 +44,9 @@ Every requirement derived from the assignment specification is categorized below
 | Check service health (`GET /api/health`) | Allowed | Allowed | Allowed |
 | Register (`POST /api/auth/register`) & Login (`POST /api/auth/login`) | Allowed | Allowed | Allowed |
 | Browse & search upcoming events (`GET /api/events`, `GET /api/events/search`) **[Implementation Decision: public read]** | Allowed | Allowed | Allowed |
-| Book tickets (`POST /api/events/:id/book`) | Denied (`401`) | Allowed | Allowed *(if authenticated)* |
+| Book tickets (`POST /api/events/{event_id}/book`) | Denied (`401`) | Allowed | Allowed *(if authenticated)* |
 | View own bookings (`GET /api/bookings/me`) | Denied (`401`) | Allowed (own only) | Allowed (own only) |
-| Cancel own booking (`POST /api/bookings/:id/cancel`) | Denied (`401`) | Allowed (own only) | Allowed (own only) |
+| Cancel own booking (`POST /api/bookings/{booking_id}/cancel`) | Denied (`401`) | Allowed (own only) | Allowed (own only) |
 | Create / Update / Delete / Add seats to events | Denied (`401`) | Denied (`403`) | Allowed |
 
 > **[Implementation Decision — Admin Provisioning]:** Self-registration (`POST /api/auth/register`) always creates users with `role = "customer"` and ignores or rejects any client-supplied role escalation. Admin accounts are provisioned via a controlled seed script or database migration.
@@ -119,25 +119,25 @@ Every requirement derived from the assignment specification is categorized below
 
 ### 3. Booking & Cancellation
 
-#### `POST /api/events/:id/book`
+#### `POST /api/events/{event_id}/book`
 - **Purpose:** Book one or more tickets for an event in a concurrency-safe transaction.
 - **Access:** Authenticated users (`401` if unauthenticated).
-- **Inputs:** Path `id`; body `tickets` (integer ≥ 1).
+- **Inputs:** Path `event_id`; body `tickets` (strict integer ≥ 1, `ConfigDict(extra="forbid")`).
 - **Expected Outcome:** Atomically verifies availability and start time, deducts `tickets` from `available_seats`, snapshots `unit_price = event.ticket_price` and `total_price = unit_price * tickets`, creates a `CONFIRMED` booking, and returns `201 Created`.
 - **Business Rules:** Enforces Rules 4–9; any failure rolls back cleanly without changing `available_seats`.
 
 #### `GET /api/bookings/me`
 - **Purpose:** Retrieve the authenticated user's booking history (both `CONFIRMED` and `CANCELLED` bookings).
 - **Access:** Authenticated users (`401` if unauthenticated).
-- **Inputs:** Authenticated user derived from JWT (`sub` claim).
-- **Expected Outcome:** Returns `200 OK` with list of the user's bookings (ordered newest first **[Implementation Decision]**), including event summary details for display.
+- **Inputs:** Authenticated user derived from JWT (`sub` claim); no pagination parameters.
+- **Expected Outcome:** Returns `200 OK` with list of the user's bookings ordered newest first `(booking_datetime DESC, id DESC)`, including nested `event` summary details for display.
 
-#### `POST /api/bookings/:id/cancel`
+#### `POST /api/bookings/{booking_id}/cancel`
 - **Purpose:** Cancel an existing confirmed booking and restore its seats once.
-- **Access:** Authenticated booking owner (`401` if unauthenticated, `403` if booking belongs to another user).
-- **Inputs:** Path `id`.
-- **Expected Outcome:** Marks booking `CANCELLED`, restores `booking.tickets` to `event.available_seats` in a single atomic transaction, and returns `200 OK` with the updated booking.
-- **Business Rules:** Enforces Rules 11–14; returns `404` if booking not found, `403` if non-owner, `409` if already cancelled or event has already started.
+- **Access:** Authenticated booking owner (`401` if unauthenticated, `403` if booking belongs to another user or admin).
+- **Inputs:** Path `booking_id`.
+- **Expected Outcome:** Locks booking then event (`SELECT ... FOR UPDATE`), marks booking `CANCELLED`, restores `booking.tickets` to `event.available_seats` in a single atomic transaction, and returns `200 OK` with the updated booking.
+- **Business Rules:** Enforces Rules 11–14; returns `404` (`"Booking not found."`), `403` (`"You are not authorized to cancel this booking."`), or `409` (`"Booking is already cancelled."` / `"Event has already started."` at `event_datetime <= now(UTC)`).
 
 ---
 

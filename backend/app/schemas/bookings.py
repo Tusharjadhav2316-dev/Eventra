@@ -25,3 +25,22 @@ class BookingResponse(BaseModel):
     total_price: Decimal
     booking_datetime: datetime
     status: str
+
+
+class BookingEventSummary(BaseModel):
+    """Compact event summary nested inside booking history responses."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    event_code: str
+    name: str
+    venue: str
+    category: str
+    event_datetime: datetime
+
+
+class BookingHistoryResponse(BookingResponse):
+    """Serialized booking history entry including event summary details."""
+
+    event: BookingEventSummary

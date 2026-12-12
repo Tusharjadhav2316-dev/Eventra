@@ -36,3 +36,15 @@ class EventAlreadyStartedError(Exception):
 
 class InsufficientSeatsError(Exception):
     """Raised when requested tickets exceed available event seats."""
+
+
+class BookingNotFoundError(Exception):
+    """Raised when a requested booking does not exist."""
+
+
+class BookingOwnershipError(Exception):
+    """Raised when a caller attempts to cancel another user's booking."""
+
+
+class BookingAlreadyCancelledError(Exception):
+    """Raised when attempting to cancel a booking that is already cancelled."""

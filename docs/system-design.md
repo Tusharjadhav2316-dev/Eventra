@@ -197,18 +197,18 @@ Request A (tickets=1)                    PostgreSQL (events id=10, seats=1)     
 
 ### Atomic Cancellation Transaction Flow
 
-1. `BEGIN` transaction.
-2. Lock the `bookings` row first (`SELECT ... FROM bookings WHERE id = :booking_id FOR UPDATE`). If missing, rollback and return `404 Not Found`.
-3. Validate ownership: `booking.user_id == current_user.id`. If not, rollback and return `403 Forbidden`.
-4. Validate status: `booking.status == "CONFIRMED"`. If already `"CANCELLED"`, rollback and return `409 Conflict` (`"Booking is already cancelled"`).
-5. Lock the associated `events` row (`SELECT ... FROM events WHERE id = :event_id FOR UPDATE`).
-   - *Deadlock prevention note:* Locking `bookings` before `events` is used consistently everywhere cancellations occur (while bookings only lock `events` and insert a brand-new `bookings` row, so no lock-order cycle can occur).
-6. Validate start time: `event.event_datetime > utcnow()`. If event already started, rollback and return `409 Conflict`.
+1. Operate inside the existing SQLAlchemy `autobegin` transaction (already opened by `get_current_user()`).
+2. Lock the `bookings` row first via `booking_repository.get_by_id_for_update()` (`SELECT ... FROM bookings WHERE id = :booking_id FOR UPDATE`, `populate_existing=True`, without loading `booking.event`). If missing, roll back and return `404 Not Found` (`"Booking not found."`).
+3. Validate ownership: `booking.user_id == current_user.id`. If not, roll back and return `403 Forbidden` (`"You are not authorized to cancel this booking."`).
+4. Validate status: `booking.status == "CONFIRMED"`. If not (`"CANCELLED"`), roll back and return `409 Conflict` (`"Booking is already cancelled."`).
+5. Lock the associated `events` row second via `event_repository.get_by_id_for_update(db, booking.event_id)` (`SELECT ... FROM events WHERE id = :event_id FOR UPDATE`, `populate_existing=True`).
+   - *Deadlock prevention note:* Locking `bookings` before `events` is used consistently everywhere cancellations occur (while booking creation and seat addition only lock `events` and insert a brand-new `bookings` row, so no lock-order cycle can occur).
+6. Validate start time using timezone-aware UTC: `event.event_datetime <= datetime.now(UTC)` rolls back and returns `409 Conflict` (`"Event has already started."`).
 7. Mutate atomically:
-   - `booking.status = "CANCELLED"`
    - `event.available_seats += booking.tickets`
-8. `COMMIT` and return `200 OK` with updated booking.
-9. **Concurrent duplicate cancellation:** If two `POST /cancel` requests arrive concurrently for the same booking, Request B blocks on `bookings ... FOR UPDATE`, wakes up after Request A commits `status = 'CANCELLED'`, fails Step 4 (`status != 'CONFIRMED'`), rolls back, and returns `409 Conflict` — guaranteeing seats are restored **exactly once**.
+   - `booking.status = "CANCELLED"`
+8. Commit via `_commit_and_refresh_booking()` (rolling back both mutations on any `SQLAlchemyError`) and return `200 OK` with updated `BookingResponse`.
+9. **Concurrent duplicate cancellation:** If two `POST /cancel` requests arrive concurrently for the same booking, Request B blocks on `bookings ... FOR UPDATE`, wakes up after Request A commits `status = 'CANCELLED'`, refreshes `booking` via `populate_existing=True`, fails Step 4 (`status != 'CONFIRMED'`), rolls back, and returns `409 Conflict` — guaranteeing seats are restored **exactly once**.
 
 ### Atomic Admin Seat-Addition Flow (`POST /api/events/{event_id}/seats`)
 
