@@ -1,5 +1,10 @@
 import axios from 'axios'
-import type { EventItem, EventSearchParams } from '../types/event'
+import type {
+  AddSeatsRequest,
+  EventItem,
+  EventSearchParams,
+  EventWritePayload,
+} from '../types/event'
 import { ApiServiceError, normalizeApiError } from '../utils/errors'
 import { apiClient } from './api'
 
@@ -71,6 +76,83 @@ export async function getEventById(
     }
     throw new ApiServiceError(
       normalizeApiError(error, 'Unable to load event details. Please try again.'),
+    )
+  }
+}
+
+export async function getAdminEvents(
+  options: { limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<EventItem[]> {
+  try {
+    const response = await apiClient.get<EventItem[]>('/api/events', {
+      params: buildSearchParams({
+        limit: options.limit ?? 100,
+        offset: options.offset ?? 0,
+      }),
+      signal,
+    })
+    return response.data
+  } catch (error) {
+    if (axios.isCancel(error)) {
+      throw error
+    }
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to load upcoming events. Please try again.'),
+    )
+  }
+}
+
+export async function createEvent(payload: EventWritePayload): Promise<EventItem> {
+  try {
+    const response = await apiClient.post<EventItem>('/api/events', payload)
+    return response.data
+  } catch (error) {
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to create event. Please try again.'),
+    )
+  }
+}
+
+export async function updateEvent(
+  eventId: number,
+  payload: EventWritePayload,
+): Promise<EventItem> {
+  try {
+    const response = await apiClient.put<EventItem>(`/api/events/${eventId}`, payload)
+    return response.data
+  } catch (error) {
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to update event. Please try again.'),
+    )
+  }
+}
+
+export async function addEventSeats(
+  eventId: number,
+  seatsToAdd: number,
+): Promise<EventItem> {
+  const payload: AddSeatsRequest = { seats_to_add: seatsToAdd }
+
+  try {
+    const response = await apiClient.post<EventItem>(
+      `/api/events/${eventId}/seats`,
+      payload,
+    )
+    return response.data
+  } catch (error) {
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to add seats to this event. Please try again.'),
+    )
+  }
+}
+
+export async function deleteEvent(eventId: number): Promise<void> {
+  try {
+    await apiClient.delete(`/api/events/${eventId}`)
+  } catch (error) {
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to delete event. Please try again.'),
     )
   }
 }

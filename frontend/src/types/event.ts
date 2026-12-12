@@ -42,3 +42,17 @@ export const DEFAULT_EVENT_FILTER_VALUES: EventFilterValues = {
   minPrice: '',
   maxPrice: '',
 }
+
+export interface EventWritePayload {
+  event_code: string
+  name: string
+  venue: string
+  category: string
+  event_datetime: string
+  ticket_price: string
+  available_seats: number
+}
+
+export interface AddSeatsRequest {
+  seats_to_add: number
+}
