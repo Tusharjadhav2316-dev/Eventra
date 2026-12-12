@@ -1,4 +1,6 @@
-from sqlalchemy.exc import IntegrityError
+from datetime import UTC, datetime
+
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -9,10 +11,11 @@ from app.core.exceptions import (
 )
 from app.models.event import Event
 from app.repositories import event_repository
-from app.schemas.events import EventCreate, EventUpdate
+from app.schemas.events import AddSeatsRequest, EventCreate, EventSearchFilters, EventUpdate
 
 POSTGRES_UNIQUE_VIOLATION = "23505"
 POSTGRES_FOREIGN_KEY_VIOLATION = "23503"
+POSTGRES_INT_MAX = 2_147_483_647
 EVENT_CODE_CONSTRAINTS = frozenset({"ix_events_event_code", "uq_events_event_code"})
 BOOKING_EVENT_FK_CONSTRAINT = "bookings_event_id_fkey"
 
@@ -116,3 +119,33 @@ def delete_event(db: Session, event_id: int) -> None:
                 "Cannot delete event with existing booking history."
             ) from exc
         raise
+
+
+def add_seats(db: Session, event_id: int, payload: AddSeatsRequest) -> Event:
+    """Atomically increment event available_seats using a PostgreSQL row lock."""
+    event = event_repository.get_by_id_for_update(db, event_id)
+    if event is None:
+        db.rollback()
+        raise EventNotFoundError("Event not found.")
+
+    new_available_seats = event.available_seats + payload.seats_to_add
+    if new_available_seats > POSTGRES_INT_MAX:
+        db.rollback()
+        raise EventInventoryError(
+            "Resulting seat count exceeds maximum supported integer inventory."
+        )
+
+    event.available_seats = new_available_seats
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise
+
+    db.refresh(event)
+    return event
+
+
+def list_upcoming_events(db: Session, filters: EventSearchFilters) -> list[Event]:
+    """Return upcoming events filtered and ordered at the database level."""
+    return event_repository.list_upcoming(db, filters, current_time=datetime.now(UTC))

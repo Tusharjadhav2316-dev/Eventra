@@ -135,10 +135,17 @@
 ---
 
 ### `GET /api/events`
-- **Purpose:** List upcoming events sorted chronologically.
+- **Purpose:** List and optionally filter upcoming events sorted deterministically.
 - **Authentication:** None (publicly accessible **[Confirmed Decision]**).
 - **Authorization:** Public.
-- **Query Parameters:**
+- **Query Parameters (all optional — shared with `GET /api/events/search`):**
+  - `name` (string): Case-insensitive substring match on event name.
+  - `venue` (string): Case-insensitive substring match on venue.
+  - `category` (string): Case-insensitive exact match on category.
+  - `start_date` (timezone-aware ISO-8601 datetime, normalized to UTC): Inclusive lower bound for `event_datetime`.
+  - `end_date` (timezone-aware ISO-8601 datetime, normalized to UTC): Inclusive upper bound for `event_datetime`.
+  - `min_price` (decimal `>= 0`): Inclusive lower bound for `ticket_price`.
+  - `max_price` (decimal `>= 0`): Inclusive upper bound for `ticket_price`.
   - `limit` (optional integer, default `20`, min `1`, max `100`) **[Implementation Decision]**
   - `offset` (optional integer, default `0`, min `0`) **[Implementation Decision]**
 - **Example Successful Response (`200 OK`):**
@@ -159,23 +166,25 @@
 ]
 ```
 - **Validation Rules:**
-  - Only returns events with `event_datetime > current UTC time`.
+  - Only returns upcoming events with `event_datetime > current UTC time`, ordered deterministically by `(event_datetime ASC, id ASC)`.
+  - `min_price >= 0`, `max_price >= 0`, and if both present `min_price <= max_price`.
+  - `start_date` and `end_date` must include a timezone offset and if both present `start_date <= end_date`.
   - `limit` (`1..100`), `offset` (`>= 0`).
 - **Possible Error Responses:**
-  - `422 Unprocessable Entity`: Invalid `limit` or `offset`.
+  - `422 Unprocessable Entity`: Negative prices, timezone-naive dates, `min_price > max_price`, `start_date > end_date`, or invalid `limit`/`offset`.
 
 ---
 
 ### `GET /api/events/search`
-- **Purpose:** Filter events using database-level criteria.
+- **Purpose:** Search and filter upcoming events using database-level criteria (shares the same filter, UTC, deterministic ordering, and pagination behavior as `GET /api/events`).
 - **Authentication:** None (publicly accessible **[Confirmed Decision]**).
 - **Authorization:** Public.
 - **Query Parameters (all optional):**
   - `name` (string): Case-insensitive substring match on event name.
   - `venue` (string): Case-insensitive substring match on venue.
   - `category` (string): Case-insensitive exact match on category.
-  - `start_date` (ISO-8601 datetime): Inclusive lower bound for `event_datetime`.
-  - `end_date` (ISO-8601 datetime): Inclusive upper bound for `event_datetime`.
+  - `start_date` (timezone-aware ISO-8601 datetime, normalized to UTC): Inclusive lower bound for `event_datetime`.
+  - `end_date` (timezone-aware ISO-8601 datetime, normalized to UTC): Inclusive upper bound for `event_datetime`.
   - `min_price` (decimal `>= 0`): Inclusive lower bound for `ticket_price`.
   - `max_price` (decimal `>= 0`): Inclusive upper bound for `ticket_price`.
   - `limit` (int `1..100`, default `20`), `offset` (int `>= 0`, default `0`) **[Implementation Decision]**.
@@ -197,10 +206,12 @@
 ]
 ```
 - **Validation Rules:**
+  - Only returns upcoming events with `event_datetime > current UTC time`, ordered deterministically by `(event_datetime ASC, id ASC)`.
   - `min_price >= 0`, `max_price >= 0`, and if both present `min_price <= max_price`.
-  - If both `start_date` and `end_date` present, `start_date <= end_date`.
+  - `start_date` and `end_date` must include a timezone offset and if both present `start_date <= end_date`.
+  - `limit` (`1..100`), `offset` (`>= 0`).
 - **Possible Error Responses:**
-  - `422 Unprocessable Entity`: Negative prices, malformed dates, `min_price > max_price`, or `start_date > end_date`.
+  - `422 Unprocessable Entity`: Negative prices, malformed or timezone-naive dates, `min_price > max_price`, `start_date > end_date`, or invalid `limit`/`offset`.
 
 ---
 
@@ -261,15 +272,15 @@
 
 ---
 
-### `POST /api/events/:id/add-seats`
-- **Purpose:** Increment `available_seats` for an existing event atomically.
+### `POST /api/events/{event_id}/seats`
+- **Purpose:** Atomically increment `available_seats` for an existing event using a PostgreSQL `SELECT ... FOR UPDATE` row lock.
 - **Authentication:** Required (`Bearer` JWT).
 - **Authorization:** `admin` role only.
-- **Path Parameter:** `id` (integer event ID).
+- **Path Parameter:** `event_id` (integer event ID).
 - **Request Body:**
 ```json
 {
-  "seats": 25
+  "seats_to_add": 50
 }
 ```
 - **Example Successful Response (`200 OK`):**
@@ -282,17 +293,20 @@
   "category": "Technology",
   "event_datetime": "2027-01-20T15:00:00Z",
   "ticket_price": "1799.00",
-  "available_seats": 225,
+  "available_seats": 250,
   "created_at": "2026-12-12T07:10:00Z",
   "updated_at": "2026-12-12T07:30:00Z"
 }
 ```
-- **Validation Rules:** `seats` must be a strict integer `>= 1`.
+- **Validation & Transaction Rules:**
+  - `seats_to_add` must be a strict positive integer (`>= 1`, max `2_147_483_647`); booleans, floats, and numeric strings are rejected.
+  - Locks the target `events` row with PostgreSQL `SELECT ... FOR UPDATE` before computing and committing the new `available_seats` count; leaves `ticket_price`, `event_code`, and dates unchanged, and rolls back on database errors.
 - **Possible Error Responses:**
   - `401 Unauthorized`: Missing/invalid JWT.
   - `403 Forbidden`: Caller is not `admin`.
   - `404 Not Found`: Event ID does not exist.
-  - `422 Unprocessable Entity`: `seats <= 0` or non-integer (e.g. `1.5`).
+  - `409 Conflict`: Resulting seat count exceeds PostgreSQL 32-bit integer limit (`2_147_483_647`).
+  - `422 Unprocessable Entity`: `seats_to_add <= 0`, float (e.g. `1.5`), boolean, or non-integer string.
 
 ---
 

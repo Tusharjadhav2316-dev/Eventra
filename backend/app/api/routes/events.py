@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import require_admin
@@ -10,10 +12,47 @@ from app.core.exceptions import (
 )
 from app.database.session import get_db
 from app.models.user import User
-from app.schemas.events import EventCreate, EventResponse, EventUpdate
+from app.schemas.events import (
+    AddSeatsRequest,
+    EventCreate,
+    EventResponse,
+    EventSearchFilters,
+    EventUpdate,
+)
 from app.services import event_service
 
 router = APIRouter(prefix="/events", tags=["events"])
+
+
+def _list_events_response(db: Session, filters: EventSearchFilters) -> list[EventResponse]:
+    events = event_service.list_upcoming_events(db, filters)
+    return [EventResponse.model_validate(event) for event in events]
+
+
+@router.get(
+    "",
+    response_model=list[EventResponse],
+    status_code=status.HTTP_200_OK,
+)
+def list_events(
+    filters: Annotated[EventSearchFilters, Query()],
+    db: Session = Depends(get_db),
+) -> list[EventResponse]:
+    """List upcoming events with optional search and filter parameters (public)."""
+    return _list_events_response(db, filters)
+
+
+@router.get(
+    "/search",
+    response_model=list[EventResponse],
+    status_code=status.HTTP_200_OK,
+)
+def search_events(
+    filters: Annotated[EventSearchFilters, Query()],
+    db: Session = Depends(get_db),
+) -> list[EventResponse]:
+    """Search and filter upcoming events at the database level (public)."""
+    return _list_events_response(db, filters)
 
 
 @router.post(
@@ -87,3 +126,30 @@ def delete_event(
             detail=str(exc),
         ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{event_id}/seats",
+    response_model=EventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def add_seats(
+    event_id: int,
+    payload: AddSeatsRequest,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> EventResponse:
+    """Add seats to an event atomically (admin only)."""
+    try:
+        event = event_service.add_seats(db, event_id, payload)
+    except EventNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except EventInventoryError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    return EventResponse.model_validate(event)

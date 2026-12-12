@@ -14,7 +14,7 @@ Every requirement derived from the assignment specification is categorized below
 | **2. Mandatory Non-Functional** | Concurrency-safe inventory updates; ACID transaction integrity; secure password hashing & stateless JWT auth; clear HTTP error semantics; responsive UI; maintainable layered codebase. **[Requirement]** |
 | **3. Authentication** | `POST /api/auth/register` and `POST /api/auth/login`; Argon2 password hashing; JWT bearer token issuance and validation on protected routes. **[Requirement]** |
 | **4. Authorization** | Two distinct roles (`customer`, `admin`); only `admin` can create, update, delete, or add seats to events; only authenticated users can access protected routes; customers can view/cancel only their own bookings. **[Requirement]** Public self-registration always assigns `customer`; admins are provisioned via seed/CLI rather than self-registration. **[Implementation Decision]** |
-| **5. Event Management** | `POST /api/events`, `GET /api/events`, `GET /api/events/search`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/:id/add-seats`; unique `event_code`; non-negative prices and seat counts. **[Requirement]** Public read access on `GET /api/events` and `GET /api/events/search` so visitors can browse upcoming events before signing in. **[Implementation Decision]** |
+| **5. Event Management** | `POST /api/events`, `GET /api/events`, `GET /api/events/search`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/{event_id}/seats`; unique `event_code`; non-negative prices and seat counts. **[Requirement]** Public read access on `GET /api/events` and `GET /api/events/search` so visitors can browse upcoming events before signing in. **[Implementation Decision]** |
 | **6. Booking** | `POST /api/events/:id/book`; integer `tickets >= 1`; `tickets <= available_seats`; event must not have started; record user, event, quantity, booking-time `unit_price` and `total_price`, UTC timestamp, and status; rejected booking must never alter `available_seats`. **[Requirement + Confirmed Decision on `unit_price`]** |
 | **7. Cancellation** | `GET /api/bookings/me`, `POST /api/bookings/:id/cancel`; owner-only cancellation; must occur before event starts; idempotency protection (cannot cancel twice); restore seats exactly once; cancelled booking stays visible in history. **[Requirement]** |
 | **8. Frontend** | React + TypeScript + Vite + Tailwind CSS + React Router + Axios + Lucide React; responsive UI for authentication, event browsing/search, booking, booking history/cancellation, and admin event management. **[Requirement]** |
@@ -83,17 +83,18 @@ Every requirement derived from the assignment specification is categorized below
 - **Business Rules:** Duplicate `event_code` returns `409 Conflict`; invalid prices/seats/missing fields return `422 Unprocessable Entity`.
 
 #### `GET /api/events`
-- **Purpose:** List upcoming events ordered chronologically.
+- **Purpose:** List and filter upcoming events using database-level queries ordered deterministically.
 - **Access:** Public read **[Implementation Decision]**.
-- **Inputs:** Optional pagination query parameters `limit` and `offset` **[Implementation Decision]**.
-- **Expected Outcome:** Returns `200 OK` with upcoming events (`event_datetime > now(UTC)`).
+- **Inputs (all optional query params):** `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact, case-insensitive), `start_date`, `end_date` (timezone-aware ISO-8601 normalized to UTC), `min_price`, `max_price` (decimal `>= 0`), plus pagination `limit` (`1..100`, default `20`) and `offset` (`>= 0`, default `0`) **[Implementation Decision]**.
+- **Expected Outcome:** Returns `200 OK` with upcoming events (`event_datetime > now(UTC)`) matching any supplied filters in deterministic chronological order (`event_datetime ASC, id ASC`); returns `[]` when no events match.
+- **Business Rules:** Past events are excluded; invalid ranges (`min_price > max_price`, `start_date > end_date`), timezone-naive dates, negative prices, or invalid pagination bounds return `422 Unprocessable Entity`.
 
 #### `GET /api/events/search`
-- **Purpose:** Search and filter events at the database level.
+- **Purpose:** Search and filter upcoming events at the database level (shares the same filter, UTC, ordering, and pagination contract as `GET /api/events`).
 - **Access:** Public read **[Implementation Decision]**.
-- **Inputs (all optional query params):** `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact/case-insensitive), `start_date`, `end_date`, `min_price`, `max_price`, plus optional `limit`/`offset` **[Implementation Decision]**.
-- **Expected Outcome:** Returns `200 OK` with matching events; empty list when no events match.
-- **Business Rules:** Invalid filter ranges (e.g., `min_price > max_price`, `start_date > end_date`, negative prices) return `422 Unprocessable Entity` (or `400 Bad Request`).
+- **Inputs (all optional query params):** `name` (partial, case-insensitive), `venue` (partial, case-insensitive), `category` (exact, case-insensitive), `start_date`, `end_date` (timezone-aware ISO-8601 normalized to UTC), `min_price`, `max_price` (decimal `>= 0`), plus pagination `limit` (`1..100`, default `20`) and `offset` (`>= 0`, default `0`) **[Implementation Decision]**.
+- **Expected Outcome:** Returns `200 OK` with matching upcoming events (`event_datetime > now(UTC)`) in deterministic chronological order (`event_datetime ASC, id ASC`); returns `[]` when no events match.
+- **Business Rules:** Invalid filter ranges (e.g., `min_price > max_price`, `start_date > end_date`), timezone-naive datetimes, negative prices, or out-of-range pagination values return `422 Unprocessable Entity`.
 
 #### `PUT /api/events/:id`
 - **Purpose:** Update details of an existing event.
@@ -109,12 +110,12 @@ Every requirement derived from the assignment specification is categorized below
 - **Expected Outcome:** Deletes the event and returns `204 No Content`.
 - **Business Rules:** Returns `404 Not Found` if event does not exist. **[Confirmed Decision — Deletion Guard]:** If the event has existing bookings, deletion is blocked with `409 Conflict` to preserve customer booking history and audit integrity (rather than silently erasing historical bookings).
 
-#### `POST /api/events/:id/add-seats`
-- **Purpose:** Add additional seats to an existing event's available inventory.
-- **Access:** Authenticated `admin` only (`401` / `403`).
-- **Inputs:** Path `id`; body `seats` (integer ≥ 1).
-- **Expected Outcome:** Atomically increments `available_seats` by `seats` and returns `200 OK` with updated event.
-- **Business Rules:** `seats <= 0` or non-integer rejected (`422`); non-existent event returns `404`.
+#### `POST /api/events/{event_id}/seats`
+- **Purpose:** Add additional seats to an existing event's available inventory atomically.
+- **Access:** Authenticated `admin` only (`401` if unauthenticated, `403` if `customer`).
+- **Inputs:** Path `event_id`; JSON body `{"seats_to_add": 50}` (`seats_to_add` strict positive integer `>= 1`).
+- **Expected Outcome:** Acquires a PostgreSQL `SELECT ... FOR UPDATE` row lock on the target event, atomically increments `available_seats` by `seats_to_add` without modifying price, code, or dates, and returns `200 OK` with the updated event.
+- **Business Rules:** `seats_to_add <= 0`, floats, booleans, or non-integer strings are rejected (`422 Unprocessable Entity`); non-existent event returns `404 Not Found`; resulting seat counts exceeding PostgreSQL integer limits return `409 Conflict`; database errors roll back cleanly.
 
 ### 3. Booking & Cancellation
 
@@ -145,7 +146,7 @@ Every requirement derived from the assignment specification is categorized below
 1. **Unique Event Codes:** Every event must have a globally unique `event_code`.
 2. **Admin-Only Event Mutations:** Only authenticated users with role `admin` may create, update, delete, or add seats to events.
 3. **Authentication Gate:** Only authenticated users with a valid, non-expired JWT can invoke protected endpoints (`book`, `bookings/me`, `cancel`, and admin event mutations).
-4. **Positive Integer Ticket Quantities:** Requested `tickets` on booking (and `seats` on `add-seats`) must be an integer `>= 1` (reject `0`, negative numbers, and fractional values).
+4. **Positive Integer Ticket Quantities:** Requested `tickets` on booking (and `seats_to_add` on `POST /api/events/{event_id}/seats`) must be a strict integer `>= 1` (reject `0`, negative numbers, booleans, and fractional values).
 5. **Inventory Ceiling:** Requested `tickets` must not exceed the event's current `available_seats`.
 6. **Atomic Failure Guarantee:** Any rejected or failed booking attempt must leave `available_seats` completely unchanged.
 7. **Pre-Start Booking Window:** Events whose `event_datetime <= current UTC time` cannot be booked.

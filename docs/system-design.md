@@ -210,20 +210,27 @@ Request A (tickets=1)                    PostgreSQL (events id=10, seats=1)     
 8. `COMMIT` and return `200 OK` with updated booking.
 9. **Concurrent duplicate cancellation:** If two `POST /cancel` requests arrive concurrently for the same booking, Request B blocks on `bookings ... FOR UPDATE`, wakes up after Request A commits `status = 'CANCELLED'`, fails Step 4 (`status != 'CONFIRMED'`), rolls back, and returns `409 Conflict` — guaranteeing seats are restored **exactly once**.
 
+### Atomic Admin Seat-Addition Flow (`POST /api/events/{event_id}/seats`)
+
+1. Validate `seats_to_add` via `AddSeatsRequest` (strict positive integer `>= 1`).
+2. Inside the SQLAlchemy session transaction, lock the target event row (`SELECT ... FROM events WHERE id = :event_id FOR UPDATE`). If missing, roll back and return `404 Not Found`.
+3. Verify `event.available_seats + seats_to_add <= 2_147_483_647` (PostgreSQL 32-bit `INTEGER` max). If exceeded, roll back and return `409 Conflict`.
+4. Increment `event.available_seats += seats_to_add` and commit atomically (rolling back on any `SQLAlchemyError`). Concurrent admin requests serialize on the row lock so no seat additions are lost.
+
 ---
 
 ## F. Search Design
 
-`GET /api/events/search` translates optional query parameters directly into composable SQLAlchemy `WHERE` predicates executed inside PostgreSQL (never loading all rows into Python memory):
+Both `GET /api/events` and `GET /api/events/search` translate optional query parameters directly into composable SQLAlchemy `WHERE` predicates executed inside PostgreSQL (never loading all rows into Python memory), always restricting results to upcoming events (`Event.event_datetime > now(UTC)`):
 
 | Query Parameter | SQL / SQLAlchemy Strategy |
 | --- | --- |
 | `name` | `Event.name.ilike(f"%{name.strip()}%")` |
 | `venue` | `Event.venue.ilike(f"%{venue.strip()}%")` |
 | `category` | `func.lower(Event.category) == category.strip().lower()` |
-| `start_date` / `end_date` | `Event.event_datetime >= start_date`, `Event.event_datetime <= end_date` (normalized to UTC) |
-| `min_price` / `max_price` | `Event.ticket_price >= min_price`, `Event.ticket_price <= max_price` |
-| `limit` / `offset` **[Implementation Decision]** | Optional pagination (`limit` default e.g. `20`, max `100`; `offset` default `0`) ordered by `Event.event_datetime.asc()`. |
+| `start_date` / `end_date` | `Event.event_datetime >= start_date`, `Event.event_datetime <= end_date` (timezone-aware, normalized to UTC) |
+| `min_price` / `max_price` | `Event.ticket_price >= min_price`, `Event.ticket_price <= max_price` (`Decimal`) |
+| `limit` / `offset` **[Implementation Decision]** | Optional pagination (`limit` default `20`, range `1..100`; `offset` default `0`, `>= 0`) ordered deterministically by `(Event.event_datetime.asc(), Event.id.asc())`. |
 
 ---
 
@@ -243,7 +250,7 @@ Mapped to `frontend/src/`:
 
 ### User Flows
 - **Customer Flow:** Browse/search upcoming events → Register or Log In → Select event & integer ticket quantity → Confirm booking (`POST /api/events/:id/book`) → View confirmation & updated seat count → Visit `My Bookings` (`GET /api/bookings/me`) → Cancel eligible future booking (`POST /api/bookings/:id/cancel`).
-- **Admin Flow:** Log In with admin account → Access Admin Event Dashboard → Create event, edit details, delete event (if no bookings), or add seats (`POST /api/events/:id/add-seats`) → Changes immediately reflect in the event catalog.
+- **Admin Flow:** Log In with admin account → Access Admin Event Dashboard → Create event, edit details, delete event (if no bookings), or add seats (`POST /api/events/{event_id}/seats` with `{"seats_to_add": ...}`) → Changes immediately reflect in the event catalog.
 
 ---
 

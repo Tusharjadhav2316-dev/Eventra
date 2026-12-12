@@ -9,7 +9,14 @@ from pydantic import (
     StrictInt,
     StringConstraints,
     field_validator,
+    model_validator,
 )
+
+
+def _normalize_utc_datetime(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Datetime must include a timezone offset.")
+    return value.astimezone(UTC)
 
 
 class EventBase(BaseModel):
@@ -50,9 +57,7 @@ class EventBase(BaseModel):
     @field_validator("event_datetime")
     @classmethod
     def _require_future_utc_datetime(cls, value: datetime) -> datetime:
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("event_datetime must include a timezone offset.")
-        utc_value = value.astimezone(UTC)
+        utc_value = _normalize_utc_datetime(value)
         if utc_value <= datetime.now(UTC):
             raise ValueError("event_datetime must be in the future.")
         return utc_value
@@ -64,6 +69,49 @@ class EventCreate(EventBase):
 
 class EventUpdate(EventBase):
     """Full-replacement input payload for updating an existing event."""
+
+
+class AddSeatsRequest(BaseModel):
+    """Input payload for adding seats to an existing event."""
+
+    seats_to_add: StrictInt = Field(ge=1, le=2_147_483_647)
+
+
+class EventSearchFilters(BaseModel):
+    """Validated query parameters for public upcoming event discovery and search."""
+
+    name: str | None = None
+    venue: str | None = None
+    category: str | None = None
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+    min_price: Decimal | None = Field(default=None, ge=Decimal("0"))
+    max_price: Decimal | None = Field(default=None, ge=Decimal("0"))
+    limit: int = Field(default=20, ge=1, le=100)
+    offset: int = Field(default=0, ge=0)
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def _normalize_optional_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        return _normalize_utc_datetime(value)
+
+    @model_validator(mode="after")
+    def _validate_ranges(self) -> "EventSearchFilters":
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price cannot exceed max_price.")
+        if (
+            self.start_date is not None
+            and self.end_date is not None
+            and self.start_date > self.end_date
+        ):
+            raise ValueError("start_date cannot exceed end_date.")
+        return self
 
 
 class EventResponse(BaseModel):

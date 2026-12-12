@@ -42,9 +42,9 @@
 | EVT-09 | Admin deletes an event without bookings (`DELETE /api/events/:id`) | Integration | `204 No Content`, event removed from DB |
 | EVT-10 | Admin attempts to delete an event that has existing bookings | Integration | `409 Conflict`, event and booking history preserved intact |
 | EVT-11 | Customer attempts to delete an event | Integration | `403 Forbidden` |
-| EVT-12 | Admin adds seats (`POST /api/events/:id/add-seats`) | Integration | `200 OK`, `available_seats` increases by exact requested amount |
-| EVT-13 | Admin adds invalid seat count (`0`, `-5`, or `2.5`) | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
-| EVT-14 | Listing upcoming events without authentication (`GET /api/events`) | Integration | `200 OK` publicly accessible, returns only future events (`event_datetime > now`) in ascending chronological order; past events excluded |
+| EVT-12 | Admin adds seats (`POST /api/events/{event_id}/seats` with `{"seats_to_add": 50}`) | Integration | `200 OK`, `available_seats` increases atomically under `SELECT ... FOR UPDATE` without altering price/code/dates; `409` on integer overflow; DB failure rolls back |
+| EVT-13 | Admin adds invalid seat count (`0`, `-1`, `1.5`, `true`, `false`, or `"10"`) | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
+| EVT-14 | Listing upcoming events without authentication (`GET /api/events`) | Integration | `200 OK` publicly accessible, supports optional filters/pagination, returns only future events (`event_datetime > now`) in deterministic chronological order (`event_datetime ASC, id ASC`); past events excluded |
 
 ---
 
@@ -52,15 +52,15 @@
 
 | ID | Scenario | Layer | Expected Outcome |
 | --- | --- | --- | --- |
-| SRCH-01 | Search by partial case-insensitive `name` without authentication (`GET /api/events/search`) | Integration | `200 OK` publicly accessible, returns only events matching substring |
-| SRCH-02 | Search by partial case-insensitive `venue` | Integration | Returns only events matching venue substring |
-| SRCH-03 | Search by `category` (case-insensitive) | Integration | Returns events matching category |
-| SRCH-04 | Search by `start_date` and `end_date` range | Integration | Returns events inclusively inside UTC window |
-| SRCH-05 | Search by `min_price` | Integration | Returns events with `ticket_price >= min_price` |
-| SRCH-06 | Search by `max_price` | Integration | Returns events with `ticket_price <= max_price` |
-| SRCH-07 | Combined multi-filter search (`category` + `venue` + price range + date range) | Integration | Applies all predicates simultaneously at DB level |
+| SRCH-01 | Search by partial case-insensitive `name` without authentication (`GET /api/events` and `GET /api/events/search`) | Integration | `200 OK` publicly accessible, returns only upcoming events matching substring in deterministic `(event_datetime ASC, id ASC)` order |
+| SRCH-02 | Search by partial case-insensitive `venue` | Integration | Returns only upcoming events matching venue substring |
+| SRCH-03 | Search by `category` (case-insensitive) | Integration | Returns upcoming events matching category |
+| SRCH-04 | Search by UTC-normalized `start_date` and `end_date` range | Integration | Returns upcoming events inclusively inside UTC window |
+| SRCH-05 | Search by `min_price` | Integration | Returns upcoming events with `ticket_price >= min_price` |
+| SRCH-06 | Search by `max_price` | Integration | Returns upcoming events with `ticket_price <= max_price` |
+| SRCH-07 | Combined multi-filter search (`category` + `venue` + price range + date range + `limit`/`offset`) | Integration | Applies all predicates and pagination simultaneously at DB level |
 | SRCH-08 | Search with no matching events | Integration | `200 OK` with `[]` |
-| SRCH-09 | Invalid filter values (`min_price > max_price`, `start_date > end_date`, negative price) | Integration | `422 Unprocessable Entity` |
+| SRCH-09 | Invalid filter values (`min_price > max_price`, `start_date > end_date`, negative price, naive dates, bad `limit`/`offset`) | Integration | `422 Unprocessable Entity` |
 
 ---
 
@@ -104,6 +104,7 @@
 | CONC-01 | **Simultaneous Last-Seat Booking:** Event has `available_seats = 1`. Two authenticated customers launch `POST /api/events/:id/book` (`tickets=1`) concurrently using `ThreadPoolExecutor` + `threading.Barrier(2)` against real PostgreSQL. | Multi-threaded HTTP / Service calls against PostgreSQL | 1. Exactly **1** request returns `201 Created` and **1** returns `409 Conflict`.<br>2. `event.available_seats == 0` (never `-1`).<br>3. Exactly **1** `CONFIRMED` booking row exists in `bookings`. |
 | CONC-02 | **Simultaneous Multi-Seat Contention:** Event has `available_seats = 5`. Five concurrent requests each try to book `2` tickets (`5 * 2 = 10` requested). | `ThreadPoolExecutor` + `Barrier(5)` against PostgreSQL | 1. At most **2** requests succeed (`4` seats booked); remaining **3** fail with `409 Conflict`.<br>2. Final `available_seats == 1`.<br>3. Sum of `CONFIRMED` booking tickets equals `4`. |
 | CONC-03 | **Simultaneous Duplicate Cancellation:** A confirmed booking of `3` tickets is targeted by two concurrent `POST /api/bookings/:id/cancel` calls from the owner (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Exactly **1** request returns `200 OK` and **1** returns `409 Conflict`.<br>2. `available_seats` increases by `3` **once**, never `6`.<br>3. Booking status is `"CANCELLED"`. |
+| CONC-04 | **Simultaneous Admin Seat Addition:** An event (`available_seats = 50`) receives two concurrent `add_seats` calls (`+25` and `+30`) across independent PostgreSQL sessions (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Row-level locking (`SELECT ... FOR UPDATE`) serializes both updates.<br>2. Final `available_seats == 105` with zero lost updates. |
 
 ---
 
@@ -140,12 +141,11 @@
 
 | Phase | Scope | First RED Tests to Write |
 | --- | --- | --- |
-| **Phase 2** | Database models (`User`, `Event`, `Booking`), `CHECK`/unique/FK constraints, initial Alembic migration | Model constraint & relationship tests (unique `email`/`event_code`, negative seat/price `IntegrityError`, `tickets >= 1`) |
-| **Phase 3** | Registration, Argon2 hashing, login, JWT creation/validation, `get_current_user`, `require_admin` | `AUTH-01` through `AUTH-10` |
-| **Phase 4** | Admin Event CRUD (`POST`, `PUT`, `DELETE`), `add-seats`, upcoming `GET /api/events` | `EVT-01` through `EVT-14` |
-| **Phase 5** | Database-level event search & filtering (`GET /api/events/search`) | `SRCH-01` through `SRCH-09` |
-| **Phase 6** | Transaction-safe booking engine (`SELECT ... FOR UPDATE`, price snapshot, rollback safety) | `BOOK-01` through `BOOK-12` and `CONC-01`, `CONC-02` |
-| **Phase 7** | Personal booking history (`GET /api/bookings/me`) and atomic cancellation (`POST /api/bookings/:id/cancel`) | `CANC-01` through `CANC-07` and `CONC-03` |
+| **Phase 2** | Database models (`User`, `Event`, `Booking`), `CHECK`/unique/FK constraints, initial Alembic migration — **completed** | Model constraint & relationship tests (unique `email`/`event_code`, negative seat/price `IntegrityError`, `tickets >= 1`) |
+| **Phase 3** | Registration, Argon2 hashing, login, JWT creation/validation, `get_current_user`, `require_admin` — **completed** | `AUTH-01` through `AUTH-10` |
+| **Phase 4** *(consolidated with original Phase 5 search)* | Event CRUD (`POST`, `PUT`, `DELETE`), seat addition (`POST /api/events/{event_id}/seats`), public event discovery and search (`GET /api/events`, `GET /api/events/search`) — **completed** | `EVT-01` through `EVT-14`, `SRCH-01` through `SRCH-09`, `CONC-04` |
+| **Phase 6** | **Next implementation:** Transaction-safe Booking Engine (`SELECT ... FOR UPDATE`, price snapshot, rollback safety) | `BOOK-01` through `BOOK-12` and `CONC-01`, `CONC-02` |
+| **Phase 7** | **Following implementation:** Booking History (`GET /api/bookings/me`) and Cancellation (`POST /api/bookings/:id/cancel`) | `CANC-01` through `CANC-07` and `CONC-03` |
 | **Phase 8** | React frontend UI (auth pages, event catalog, search bar, booking flow, history, admin dashboard) | `FE-01` through `FE-09` |
 | **Phase 9** | Live frontend/backend integration against Docker PostgreSQL & FastAPI | End-to-end verification of auth, search, booking, and cancellation in browser |
 | **Phase 10** | QA, security review, edge-case hardening, and multi-threaded concurrency stress checks | Full `pytest --cov=app`, `ruff`, `npm test`, `npm run lint`, `npm run build` |
