@@ -312,12 +312,12 @@
 
 ## 3. Booking & Cancellation Endpoints
 
-### `POST /api/events/:id/book`
+### `POST /api/events/{event_id}/book`
 - **Purpose:** Book tickets for an upcoming event in a concurrency-safe transaction.
-- **Authentication:** Required (`Bearer` JWT).
-- **Authorization:** Any authenticated user (`customer` or `admin`).
-- **Path Parameter:** `id` (integer event ID).
-- **Request Body:**
+- **Authentication:** Required (`Bearer` JWT via `get_current_user()`).
+- **Authorization:** Any authenticated user (`customer` or `admin`). Booking `user_id` is always derived exclusively from `current_user.id`.
+- **Path Parameter:** `event_id` (integer event ID).
+- **Request Body (`BookingCreate` — `extra="forbid"`):**
 ```json
 {
   "tickets": 2
@@ -336,17 +336,18 @@
   "status": "CONFIRMED"
 }
 ```
-- **Validation Rules:**
-  - `tickets`: strict integer `>= 1` (reject `0`, negative numbers, floats, strings).
-  - Event must exist (`404`).
+- **Validation & Transaction Rules:**
+  - `tickets`: strict positive integer `>= 1` (max `2_147_483_647`); rejects `0`, negative numbers, floats, booleans, strings, `null`, missing field, and unexpected body fields such as `user_id` (`422`).
+  - Locks target `events` row with PostgreSQL `SELECT ... FOR UPDATE` (`populate_existing=True`) inside the active SQLAlchemy transaction.
+  - Event must exist (`404`: `"Event not found."`).
   - Event must not have started: `event.event_datetime > now(UTC)` (`409`).
-  - `event.available_seats >= tickets` checked under `FOR UPDATE` row lock (`409`).
-  - `unit_price = event.ticket_price` and `total_price = unit_price * tickets` computed server-side at booking time.
+  - `event.available_seats >= tickets` checked under the row lock (`409`).
+  - `unit_price = event.ticket_price` and `total_price = unit_price * tickets` (`Decimal`) captured at booking time alongside UTC `booking_datetime` and `status = "CONFIRMED"`, with `event.available_seats` decremented and committed atomically.
 - **Possible Error Responses:**
-  - `401 Unauthorized`: Missing/invalid JWT.
+  - `401 Unauthorized`: Missing, malformed, or expired JWT (`WWW-Authenticate: Bearer`).
   - `404 Not Found`: Event ID does not exist.
   - `409 Conflict`: Insufficient seats, sold-out event, or event has already started.
-  - `422 Unprocessable Entity`: `tickets < 1` or non-integer quantity.
+  - `422 Unprocessable Entity`: `tickets < 1`, non-integer (`1.5`, `true`, `"2"`), `null`, missing field, or unexpected fields such as `user_id`.
 
 ---
 

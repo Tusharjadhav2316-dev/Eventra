@@ -28,3 +28,11 @@ class EventInventoryError(Exception):
 
 class EventHasBookingsError(Exception):
     """Raised when attempting to delete an event that has booking history."""
+
+
+class EventAlreadyStartedError(Exception):
+    """Raised when attempting to book an event that has already started."""
+
+
+class InsufficientSeatsError(Exception):
+    """Raised when requested tickets exceed available event seats."""

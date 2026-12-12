@@ -3,15 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import require_admin
+from app.api.dependencies import get_current_user, require_admin
 from app.core.exceptions import (
     DuplicateEventCodeError,
+    EventAlreadyStartedError,
     EventHasBookingsError,
     EventInventoryError,
     EventNotFoundError,
+    InsufficientSeatsError,
 )
 from app.database.session import get_db
 from app.models.user import User
+from app.schemas.bookings import BookingCreate, BookingResponse
 from app.schemas.events import (
     AddSeatsRequest,
     EventCreate,
@@ -19,7 +22,7 @@ from app.schemas.events import (
     EventSearchFilters,
     EventUpdate,
 )
-from app.services import event_service
+from app.services import booking_service, event_service
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -153,3 +156,35 @@ def add_seats(
             detail=str(exc),
         ) from exc
     return EventResponse.model_validate(event)
+
+
+@router.post(
+    "/{event_id}/book",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def book_event(
+    event_id: int,
+    payload: BookingCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BookingResponse:
+    """Book tickets for an upcoming event atomically."""
+    try:
+        booking = booking_service.create_booking(
+            db,
+            user_id=current_user.id,
+            event_id=event_id,
+            payload=payload,
+        )
+    except EventNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except (EventAlreadyStartedError, InsufficientSeatsError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+    return BookingResponse.model_validate(booking)

@@ -72,13 +72,13 @@
 | BOOK-02 | Unauthenticated booking request | Integration | `401 Unauthorized`, `available_seats` unchanged |
 | BOOK-03 | Booking `0` tickets | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
 | BOOK-04 | Booking negative tickets (`-2`) | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
-| BOOK-05 | Booking fractional tickets (`1.5`) | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
+| BOOK-05 | Booking invalid `tickets` (`1.5`, `true`, `false`, `"2"`, `null`, missing) or extra fields (`user_id`) | Integration | `422 Unprocessable Entity` (`ConfigDict(extra="forbid")`), `available_seats` unchanged |
 | BOOK-06 | Booking more tickets than `available_seats` | Integration | `409 Conflict`, `available_seats` unchanged |
 | BOOK-07 | Booking a sold-out event (`available_seats = 0`) | Integration | `409 Conflict`, no booking row inserted |
 | BOOK-08 | Booking an event that has already started (`event_datetime <= now`) | Integration | `409 Conflict`, `available_seats` unchanged |
 | BOOK-09 | Booking total calculation accuracy (`Decimal` arithmetic) | Unit & Integration | `total_price == ticket_price * tickets` exact to 2 decimal places |
 | BOOK-10 | Booking-time price snapshot immunity | Integration | Admin updates `event.ticket_price` after booking; existing booking retains original `unit_price` and `total_price` |
-| BOOK-11 | Failed booking rollback invariant | Integration | Simulated error after seat check rolls back transaction so `available_seats` is untouched |
+| BOOK-11 | Failed booking rollback invariant (mocked commit failure and real PostgreSQL FK constraint failure) | Integration | Commit or DB constraint failure rolls back both `available_seats` deduction and `bookings` insert cleanly |
 | BOOK-12 | Booking record ownership & foreign key linkage | Integration | Persisted booking links exact `user_id` and `event_id` and appears in `GET /api/bookings/me` |
 
 ---
@@ -105,6 +105,7 @@
 | CONC-02 | **Simultaneous Multi-Seat Contention:** Event has `available_seats = 5`. Five concurrent requests each try to book `2` tickets (`5 * 2 = 10` requested). | `ThreadPoolExecutor` + `Barrier(5)` against PostgreSQL | 1. At most **2** requests succeed (`4` seats booked); remaining **3** fail with `409 Conflict`.<br>2. Final `available_seats == 1`.<br>3. Sum of `CONFIRMED` booking tickets equals `4`. |
 | CONC-03 | **Simultaneous Duplicate Cancellation:** A confirmed booking of `3` tickets is targeted by two concurrent `POST /api/bookings/:id/cancel` calls from the owner (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Exactly **1** request returns `200 OK` and **1** returns `409 Conflict`.<br>2. `available_seats` increases by `3` **once**, never `6`.<br>3. Booking status is `"CANCELLED"`. |
 | CONC-04 | **Simultaneous Admin Seat Addition:** An event (`available_seats = 50`) receives two concurrent `add_seats` calls (`+25` and `+30`) across independent PostgreSQL sessions (`Barrier(2)`). | `ThreadPoolExecutor` + `Barrier(2)` against PostgreSQL | 1. Row-level locking (`SELECT ... FOR UPDATE`) serializes both updates.<br>2. Final `available_seats == 105` with zero lost updates. |
+| CONC-05 | **Simultaneous Mixed-Quantity Bookings:** Event has `available_seats = 10`. Five independent sessions request `[4, 4, 3, 2, 2]` tickets concurrently (`Barrier(5)`). | `ThreadPoolExecutor` + `Barrier(5)` against PostgreSQL HTTP sessions | 1. Only `201` and `409` responses occur; confirmed tickets `<= 10`.<br>2. Final `available_seats == 10 - sum(confirmed tickets)` with zero negative inventory or lost updates. |
 
 ---
 
@@ -137,17 +138,16 @@
 
 ---
 
-## I. Recommended Implementation Roadmap (Phases 2–12)
+## I. Recommended Implementation Roadmap (Phases 2–10)
 
 | Phase | Scope | First RED Tests to Write |
 | --- | --- | --- |
-| **Phase 2** | Database models (`User`, `Event`, `Booking`), `CHECK`/unique/FK constraints, initial Alembic migration — **completed** | Model constraint & relationship tests (unique `email`/`event_code`, negative seat/price `IntegrityError`, `tickets >= 1`) |
-| **Phase 3** | Registration, Argon2 hashing, login, JWT creation/validation, `get_current_user`, `require_admin` — **completed** | `AUTH-01` through `AUTH-10` |
-| **Phase 4** *(consolidated with original Phase 5 search)* | Event CRUD (`POST`, `PUT`, `DELETE`), seat addition (`POST /api/events/{event_id}/seats`), public event discovery and search (`GET /api/events`, `GET /api/events/search`) — **completed** | `EVT-01` through `EVT-14`, `SRCH-01` through `SRCH-09`, `CONC-04` |
-| **Phase 6** | **Next implementation:** Transaction-safe Booking Engine (`SELECT ... FOR UPDATE`, price snapshot, rollback safety) | `BOOK-01` through `BOOK-12` and `CONC-01`, `CONC-02` |
-| **Phase 7** | **Following implementation:** Booking History (`GET /api/bookings/me`) and Cancellation (`POST /api/bookings/:id/cancel`) | `CANC-01` through `CANC-07` and `CONC-03` |
-| **Phase 8** | React frontend UI (auth pages, event catalog, search bar, booking flow, history, admin dashboard) | `FE-01` through `FE-09` |
-| **Phase 9** | Live frontend/backend integration against Docker PostgreSQL & FastAPI | End-to-end verification of auth, search, booking, and cancellation in browser |
-| **Phase 10** | QA, security review, edge-case hardening, and multi-threaded concurrency stress checks | Full `pytest --cov=app`, `ruff`, `npm test`, `npm run lint`, `npm run build` |
-| **Phase 11** | GitHub Actions CI verification (PostgreSQL service in CI + automated checks) and deployment readiness | CI pipeline passing cleanly on clean checkout |
-| **Phase 12** | Final README updates, UI/test screenshots in `screenshots/`, unedited prompt exports in `prompts/`, submission review | Final audit of Git history (`Co-authored-by` trailers), clean working tree, and documentation |
+| **Phase 2** | Database models (`User`, `Event`, `Booking`), `CHECK`/unique/FK constraints, initial Alembic migration — **Completed** | Model constraint & relationship tests (unique `email`/`event_code`, negative seat/price `IntegrityError`, `tickets >= 1`) |
+| **Phase 3** | Registration, Argon2 hashing, login, JWT creation/validation, `get_current_user`, `require_admin` — **Completed** | `AUTH-01` through `AUTH-10` |
+| **Phase 4** | Event CRUD (`POST`, `PUT`, `DELETE`), seat addition (`POST /api/events/{event_id}/seats`), public event discovery and search (`GET /api/events`, `GET /api/events/search`) — **Completed** | `EVT-01` through `EVT-14`, `SRCH-01` through `SRCH-09`, `CONC-04` |
+| **Phase 5** | Ticket Booking Engine (`POST /api/events/{event_id}/book`, `SELECT ... FOR UPDATE`, price snapshot, rollback safety) — **Completed** | `BOOK-01` through `BOOK-12` and `CONC-01`, `CONC-02`, `CONC-05` |
+| **Phase 6** | **Next:** Booking History (`GET /api/bookings/me`) and Cancellation (`POST /api/bookings/:id/cancel`) | `CANC-01` through `CANC-07` and `CONC-03` |
+| **Phase 7** | Frontend Development (React auth pages, event catalog, search bar, booking flow, history, admin dashboard) | `FE-01` through `FE-09` |
+| **Phase 8** | Frontend-backend Integration (live React → FastAPI → PostgreSQL end-to-end verification) | End-to-end verification of auth, search, booking, and cancellation in browser |
+| **Phase 9** | QA, Security and CI/CD (concurrency stress checks, GitHub Actions PostgreSQL CI verification) | Full `pytest --cov=app`, `ruff`, `npm test`, `npm run lint`, `npm run build` |
+| **Phase 10** | Deployment, Documentation and Interview Preparation (`README.md`, `screenshots/`, `prompts/`, final audit) | Final audit of Git history (`Co-authored-by` trailers), clean working tree, and documentation |

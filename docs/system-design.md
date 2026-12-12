@@ -191,8 +191,8 @@ Request A (tickets=1)                    PostgreSQL (events id=10, seats=1)     
                                                         │                                  ├─▶ 409 Conflict (Insufficient seats)
 ```
 
-- **When seat count changes:** Inside the transaction after validation passes, immediately before inserting the `bookings` row; uncommitted changes remain invisible to other transactions.
-- **Rollback on failure:** If `INSERT INTO bookings` or any validation fails, SQLAlchemy rolls back the transaction, restoring `available_seats` to its pre-transaction value and releasing the row lock.
+- **When seat count changes:** Inside the existing autobegin SQLAlchemy transaction (after `get_current_user()` resolves the caller), `get_by_id_for_update()` executes `SELECT ... FOR UPDATE` with `populate_existing=True` so locked attributes reflect the latest committed PostgreSQL state; `event.available_seats` is decremented immediately before inserting the `bookings` row, and uncommitted changes remain invisible to other transactions.
+- **Rollback on failure:** Early domain checks (`404`/`409`) and any `SQLAlchemyError` during `db.commit()` explicitly execute `db.rollback()`, restoring `available_seats`, discarding staged `Booking` inserts, and releasing the row lock immediately.
 - **No reliance on frontend validation:** Frontend disables "Book" when `available_seats === 0` for UX only; the backend and PostgreSQL enforce all invariants.
 
 ### Atomic Cancellation Transaction Flow
