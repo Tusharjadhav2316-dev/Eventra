@@ -79,3 +79,31 @@ export function toEndOfDayIso(dateInput: string): string | undefined {
   const [year, month, day] = parts
   return new Date(year, month - 1, day, 23, 59, 59, 999).toISOString()
 }
+
+export function toDateTimeLocalInputValue(isoString: string): string {
+  const parsed = new Date(isoString)
+  if (Number.isNaN(parsed.getTime())) {
+    return ''
+  }
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const year = parsed.getFullYear()
+  const month = pad(parsed.getMonth() + 1)
+  const day = pad(parsed.getDate())
+  const hours = pad(parsed.getHours())
+  const minutes = pad(parsed.getMinutes())
+  return `${year}-${month}-${day}T${hours}:${minutes}`
+}
+
+export function normalizeDecimalPriceInput(raw: string): string | null {
+  const trimmed = raw.trim()
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(trimmed)
+  if (!match) {
+    return null
+  }
+  const whole = match[1].replace(/^0+(?=\d)/, '')
+  const frac = `${match[2] ?? ''}00`.slice(0, 2)
+  if (whole.length + 2 > 10) {
+    return null
+  }
+  return `${whole}.${frac}`
+}
