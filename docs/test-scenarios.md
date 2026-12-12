@@ -19,11 +19,12 @@
 | AUTH-03 | Invalid email format on registration | Integration | `422 Unprocessable Entity` |
 | AUTH-04 | Missing required registration fields (`name`, `email`, or `password`) | Integration | `422 Unprocessable Entity` |
 | AUTH-05 | Password hashing with Argon2 | Unit | Stored hash != plaintext, starts with `$argon2`, verifies true for correct password and false for wrong password |
-| AUTH-06 | Successful login (`POST /api/auth/login`) | Integration | `200 OK`, returns valid `bearer` JWT containing `sub` and `role` claims |
+| AUTH-06 | Successful login (`POST /api/auth/login`) | Integration | `200 OK`, returns valid `bearer` JWT containing `sub`, `iat`, and `exp` claims |
 | AUTH-07 | Login with incorrect password or unknown email | Integration | `401 Unauthorized` with generic error message |
 | AUTH-08 | Invalid, tampered, or expired JWT on protected route | Integration | `401 Unauthorized` |
 | AUTH-09 | Accessing protected route (`GET /api/bookings/me` or `POST /api/events/1/book`) without `Authorization` header | Integration | `401 Unauthorized` |
 | AUTH-10 | Authenticated `customer` attempting `admin` operation (`POST /api/events`) | Integration | `403 Forbidden` |
+| AUTH-11 | Current authenticated profile (`GET /api/auth/me`) | Integration | `200 OK` with `UserResponse` for customer/admin, ignores `?user_id=`, omits password hash; `401` for missing/malformed/expired JWT or deleted user |
 
 ---
 
@@ -45,6 +46,7 @@
 | EVT-12 | Admin adds seats (`POST /api/events/{event_id}/seats` with `{"seats_to_add": 50}`) | Integration | `200 OK`, `available_seats` increases atomically under `SELECT ... FOR UPDATE` without altering price/code/dates; `409` on integer overflow; DB failure rolls back |
 | EVT-13 | Admin adds invalid seat count (`0`, `-1`, `1.5`, `true`, `false`, or `"10"`) | Integration | `422 Unprocessable Entity`, `available_seats` unchanged |
 | EVT-14 | Listing upcoming events without authentication (`GET /api/events`) | Integration | `200 OK` publicly accessible, supports optional filters/pagination, returns only future events (`event_datetime > now`) in deterministic chronological order (`event_datetime ASC, id ASC`); past events excluded |
+| EVT-15 | Retrieving event details by ID without authentication (`GET /api/events/{event_id}`) | Integration | `200 OK` with full `EventResponse` for upcoming or past events independently of `GET /api/events`; `404` (`"Event not found."`) when missing; `422` for non-integer ID; `/api/events/search` unaffected |
 
 ---
 

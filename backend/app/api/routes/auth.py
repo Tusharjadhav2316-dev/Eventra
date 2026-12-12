@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.dependencies import get_current_user
 from app.core.exceptions import DuplicateEmailError, InvalidCredentialsError
 from app.database.session import get_db
+from app.models.user import User
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
 from app.services import auth_service
 
@@ -48,3 +50,15 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     return TokenResponse(access_token=access_token)
+
+
+@router.get(
+    "/me",
+    response_model=UserResponse,
+    status_code=status.HTTP_200_OK,
+)
+def read_current_user(
+    current_user: User = Depends(get_current_user),
+) -> UserResponse:
+    """Return the authenticated database user's public profile."""
+    return UserResponse.model_validate(current_user)

@@ -12,9 +12,9 @@ Every requirement derived from the assignment specification is categorized below
 | --- | --- |
 | **1. Mandatory Functional** | User registration & login; role-based event CRUD & seat top-up; event listing & multi-criteria search; ticket booking with price snapshot; personal booking history; booking cancellation with seat restoration. **[Requirement]** |
 | **2. Mandatory Non-Functional** | Concurrency-safe inventory updates; ACID transaction integrity; secure password hashing & stateless JWT auth; clear HTTP error semantics; responsive UI; maintainable layered codebase. **[Requirement]** |
-| **3. Authentication** | `POST /api/auth/register` and `POST /api/auth/login`; Argon2 password hashing; JWT bearer token issuance and validation on protected routes. **[Requirement]** |
+| **3. Authentication** | `POST /api/auth/register`, `POST /api/auth/login`, and `GET /api/auth/me`; Argon2 password hashing; JWT bearer token issuance and validation on protected routes. **[Requirement]** |
 | **4. Authorization** | Two distinct roles (`customer`, `admin`); only `admin` can create, update, delete, or add seats to events; only authenticated users can access protected routes; customers can view/cancel only their own bookings. **[Requirement]** Public self-registration always assigns `customer`; admins are provisioned via seed/CLI rather than self-registration. **[Implementation Decision]** |
-| **5. Event Management** | `POST /api/events`, `GET /api/events`, `GET /api/events/search`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/{event_id}/seats`; unique `event_code`; non-negative prices and seat counts. **[Requirement]** Public read access on `GET /api/events` and `GET /api/events/search` so visitors can browse upcoming events before signing in. **[Implementation Decision]** |
+| **5. Event Management** | `POST /api/events`, `GET /api/events`, `GET /api/events/search`, `GET /api/events/{event_id}`, `PUT /api/events/:id`, `DELETE /api/events/:id`, `POST /api/events/{event_id}/seats`; unique `event_code`; non-negative prices and seat counts. **[Requirement]** Public read access on `GET /api/events`, `GET /api/events/search`, and `GET /api/events/{event_id}` so visitors can browse and inspect events before signing in. **[Implementation Decision]** |
 | **6. Booking** | `POST /api/events/{event_id}/book`; strict integer `tickets >= 1`; `tickets <= available_seats`; event must not have started; record user, event, quantity, booking-time `unit_price` and `total_price`, UTC timestamp, and status; rejected booking must never alter `available_seats`. **[Requirement + Confirmed Decision on `unit_price`]** |
 | **7. Cancellation** | `GET /api/bookings/me`, `POST /api/bookings/{booking_id}/cancel`; owner-only cancellation; must occur before event starts; idempotency protection (cannot cancel twice); restore seats exactly once; cancelled booking stays visible in history. **[Requirement]** |
 | **8. Frontend** | React + TypeScript + Vite + Tailwind CSS + React Router + Axios + Lucide React; responsive UI for authentication, event browsing/search, booking, booking history/cancellation, and admin event management. **[Requirement]** |
@@ -43,7 +43,8 @@ Every requirement derived from the assignment specification is categorized below
 | --- | --- | --- | --- |
 | Check service health (`GET /api/health`) | Allowed | Allowed | Allowed |
 | Register (`POST /api/auth/register`) & Login (`POST /api/auth/login`) | Allowed | Allowed | Allowed |
-| Browse & search upcoming events (`GET /api/events`, `GET /api/events/search`) **[Implementation Decision: public read]** | Allowed | Allowed | Allowed |
+| Get current user profile (`GET /api/auth/me`) | Denied (`401`) | Allowed (own profile) | Allowed (own profile) |
+| Browse, search, & view event details (`GET /api/events`, `/search`, `/{event_id}`) **[Implementation Decision: public read]** | Allowed | Allowed | Allowed |
 | Book tickets (`POST /api/events/{event_id}/book`) | Denied (`401`) | Allowed | Allowed *(if authenticated)* |
 | View own bookings (`GET /api/bookings/me`) | Denied (`401`) | Allowed (own only) | Allowed (own only) |
 | Cancel own booking (`POST /api/bookings/{booking_id}/cancel`) | Denied (`401`) | Allowed (own only) | Allowed (own only) |
@@ -70,8 +71,14 @@ Every requirement derived from the assignment specification is categorized below
 - **Purpose:** Authenticate an existing user and issue a JWT access token.
 - **Access:** Public (unauthenticated).
 - **Inputs:** `email`, `password`.
-- **Expected Outcome:** Verifies password against stored Argon2 hash; returns `200 OK` with `access_token`, `token_type` (`"bearer"`), and basic user info.
+- **Expected Outcome:** Verifies password against stored Argon2 hash; returns `200 OK` with `access_token` and `token_type` (`"bearer"`).
 - **Business Rules:** Invalid email or password returns `401 Unauthorized` without leaking which field was wrong.
+
+#### `GET /api/auth/me`
+- **Purpose:** Retrieve the currently authenticated user's profile (including authoritative database `role`).
+- **Access:** Authenticated users (`401` if unauthenticated or user no longer exists).
+- **Inputs:** `Authorization: Bearer <jwt>` resolved via `get_current_user()`.
+- **Expected Outcome:** Returns `200 OK` with `UserResponse` (`id`, `name`, `email`, `role`, `created_at` — never `hashed_password`); ignores any client-supplied query parameters.
 
 ### 2. Event Management
 
@@ -96,7 +103,11 @@ Every requirement derived from the assignment specification is categorized below
 - **Expected Outcome:** Returns `200 OK` with matching upcoming events (`event_datetime > now(UTC)`) in deterministic chronological order (`event_datetime ASC, id ASC`); returns `[]` when no events match.
 - **Business Rules:** Invalid filter ranges (e.g., `min_price > max_price`, `start_date > end_date`), timezone-naive datetimes, negative prices, or out-of-range pagination values return `422 Unprocessable Entity`.
 
-#### `PUT /api/events/:id`
+#### `GET /api/events/{event_id}`
+- **Purpose:** Retrieve complete details for a single event directly by ID.
+- **Access:** Public read **[Implementation Decision]**.
+- **Inputs:** Path `event_id` (integer).
+- **Expected Outcome:** Returns `200 OK` with `EventResponse` for existing events (upcoming or past), or `404 Not Found` (`"Event not found."`) when missing; registered after `/search` so `/api/events/search` is unaffected.
 - **Purpose:** Update details of an existing event.
 - **Access:** Authenticated `admin` only (`401` / `403`).
 - **Inputs:** Path `id`; updatable event fields (`event_code`, `name`, `venue`, `category`, `event_datetime`, `ticket_price`, `available_seats`).

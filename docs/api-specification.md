@@ -69,21 +69,34 @@
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "token_type": "bearer",
-  "user": {
-    "id": 1,
-    "name": "Aarav Sharma",
-    "email": "aarav@example.com",
-    "role": "customer"
-  }
+  "token_type": "bearer"
 }
 ```
 - **Validation Rules:**
   - `email`: valid email format, normalized lowercase.
   - `password`: non-empty string.
 - **Possible Error Responses:**
-  - `401 Unauthorized`: Unknown email or incorrect password (`{"detail": "Invalid email or password"}`).
+  - `401 Unauthorized`: Unknown email or incorrect password (`{"detail": "Invalid email or password."}`).
   - `422 Unprocessable Entity`: Missing or invalidly formatted email/password.
+
+---
+
+### `GET /api/auth/me`
+- **Purpose:** Return the currently authenticated database user's public profile (including current database `role`) for frontend session and authorization state.
+- **Authentication:** Required (`Bearer` JWT via `get_current_user()`).
+- **Authorization:** Any authenticated user (`customer` or `admin`). User identity and role are always loaded from PostgreSQL using the verified JWT `sub` claim; client query parameters such as `?user_id=` are ignored.
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "id": 1,
+  "name": "Aarav Sharma",
+  "email": "aarav@example.com",
+  "role": "customer",
+  "created_at": "2026-12-12T07:00:00Z"
+}
+```
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing, malformed, or expired JWT, or deleted database user (`WWW-Authenticate: Bearer`).
 
 ---
 
@@ -212,6 +225,35 @@
   - `limit` (`1..100`), `offset` (`>= 0`).
 - **Possible Error Responses:**
   - `422 Unprocessable Entity`: Negative prices, malformed or timezone-naive dates, `min_price > max_price`, `start_date > end_date`, or invalid `limit`/`offset`.
+
+---
+
+### `GET /api/events/{event_id}`
+- **Purpose:** Retrieve full details for a single event directly by ID (independently of `GET /api/events`).
+- **Authentication:** None (public).
+- **Authorization:** Public.
+- **Path Parameter:** `event_id` (integer event ID; registered after static `/search` so `/api/events/search` is never intercepted).
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "id": 1,
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit",
+  "venue": "Bengaluru Convention Center",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T14:30:00Z",
+  "ticket_price": "1499.00",
+  "available_seats": 150,
+  "created_at": "2026-12-12T07:10:00Z",
+  "updated_at": "2026-12-12T07:10:00Z"
+}
+```
+- **Validation & Behaviour Rules:**
+  - Returns existing events (both upcoming and past) with current `available_seats` and `event_datetime`; the frontend determines booking eligibility from those values.
+  - Non-integer `event_id` returns `422 Unprocessable Entity`.
+- **Possible Error Responses:**
+  - `404 Not Found`: Event ID does not exist (`{"detail": "Event not found."}`).
+  - `422 Unprocessable Entity`: Invalid non-integer `event_id`.
 
 ---
 

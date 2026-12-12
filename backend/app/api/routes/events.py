@@ -58,6 +58,26 @@ def search_events(
     return _list_events_response(db, filters)
 
 
+@router.get(
+    "/{event_id}",
+    response_model=EventResponse,
+    status_code=status.HTTP_200_OK,
+)
+def get_event_detail(
+    event_id: int,
+    db: Session = Depends(get_db),
+) -> EventResponse:
+    """Retrieve public details for a single event by ID."""
+    try:
+        event = event_service.get_event_by_id(db, event_id)
+    except EventNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    return EventResponse.model_validate(event)
+
+
 @router.post(
     "",
     response_model=EventResponse,

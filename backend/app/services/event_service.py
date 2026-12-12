@@ -149,3 +149,11 @@ def add_seats(db: Session, event_id: int, payload: AddSeatsRequest) -> Event:
 def list_upcoming_events(db: Session, filters: EventSearchFilters) -> list[Event]:
     """Return upcoming events filtered and ordered at the database level."""
     return event_repository.list_upcoming(db, filters, current_time=datetime.now(UTC))
+
+
+def get_event_by_id(db: Session, event_id: int) -> Event:
+    """Return a single event by ID or raise EventNotFoundError if absent."""
+    event = event_repository.get_by_id(db, event_id)
+    if event is None:
+        raise EventNotFoundError("Event not found.")
+    return event

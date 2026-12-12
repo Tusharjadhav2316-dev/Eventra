@@ -143,10 +143,12 @@ erDiagram
    - Looks up user by normalized `email`.
    - Verifies plaintext password against `user.hashed_password` using `password_hasher.verify(...)`.
    - On failure (unknown email or wrong password), returns `401 Unauthorized`.
-   - On success, signs a JWT with `PyJWT` (`HS256`, `JWT_SECRET_KEY`) containing `sub` (stringified `user.id`), `role`, `iat`, and `exp` (`now + ACCESS_TOKEN_EXPIRE_MINUTES`).
+   - On success, signs a JWT with `PyJWT` (`HS256`, `JWT_SECRET_KEY`) containing `sub` (stringified `user.id`), `iat`, and `exp` (`now + ACCESS_TOKEN_EXPIRE_MINUTES`) — omitting `role` so database lookups remain authoritative.
 3. **Token Validation & Current-User Dependency:**
    - `get_current_user` extracts the bearer token using `HTTPBearer` (`backend/app/core/security.py`), decodes and validates signature/expiry via `PyJWT`, loads the user from PostgreSQL by `sub`, and raises `401 Unauthorized` if missing, malformed, expired, or user no longer exists.
-4. **Role-Based Authorization (`require_admin`):**
+4. **Current-User Profile Endpoint (`GET /api/auth/me`):**
+   - Reuses `get_current_user()` and `UserResponse` directly so the frontend can retrieve current profile and database `role` (`customer` / `admin`) on login or reload.
+5. **Role-Based Authorization (`require_admin`):**
    - Depends on `get_current_user`. If `current_user.role != "admin"`, raises `403 Forbidden`.
 
 ### Authentication vs. Authorization (Eventra Example)
@@ -231,6 +233,8 @@ Both `GET /api/events` and `GET /api/events/search` translate optional query par
 | `start_date` / `end_date` | `Event.event_datetime >= start_date`, `Event.event_datetime <= end_date` (timezone-aware, normalized to UTC) |
 | `min_price` / `max_price` | `Event.ticket_price >= min_price`, `Event.ticket_price <= max_price` (`Decimal`) |
 | `limit` / `offset` **[Implementation Decision]** | Optional pagination (`limit` default `20`, range `1..100`; `offset` default `0`, `>= 0`) ordered deterministically by `(Event.event_datetime.asc(), Event.id.asc())`. |
+
+Single-event detail lookup (`GET /api/events/{event_id}`) queries PostgreSQL directly via `event_repository.get_by_id()` and is registered after `/search` in `app/api/routes/events.py` so `/api/events/search` is never captured as an `event_id`.
 
 ---
 
