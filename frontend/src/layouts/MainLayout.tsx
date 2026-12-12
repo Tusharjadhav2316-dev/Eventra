@@ -72,7 +72,13 @@ export function MainLayout({ children }: MainLayoutProps) {
             )}
 
             {!isLoading && isAuthenticated && user && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-4">
+                <Link
+                  to="/bookings"
+                  className="text-sm font-medium text-slate-700 transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                >
+                  My Bookings
+                </Link>
                 <span className="text-sm font-medium text-slate-700">{user.name}</span>
                 {user.role === 'admin' && (
                   <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
@@ -126,6 +132,13 @@ export function MainLayout({ children }: MainLayoutProps) {
               )}
               {!isLoading && isAuthenticated && user && (
                 <div className="flex flex-col gap-2 border-t border-slate-100 pt-2">
+                  <Link
+                    to="/bookings"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    My Bookings
+                  </Link>
                   <div className="flex items-center justify-between px-2 py-1">
                     <span className="text-sm font-medium text-slate-700">{user.name}</span>
                     {user.role === 'admin' && (
