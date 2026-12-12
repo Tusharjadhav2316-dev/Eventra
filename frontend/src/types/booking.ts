@@ -1,4 +1,5 @@
 export type BookingStatus = 'CONFIRMED' | 'CANCELLED'
+export type BookingFilterTab = 'all' | 'confirmed' | 'cancelled'
 
 export interface BookingCreateRequest {
   tickets: number
