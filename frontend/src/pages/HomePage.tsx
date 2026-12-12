@@ -154,9 +154,9 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="rounded-xl border border-slate-200 bg-white px-5 py-8 shadow-xs sm:px-8 sm:py-10">
+      <section className="rounded-xl border border-slate-200 bg-white px-4 py-7 shadow-xs sm:px-8 sm:py-10">
         <div className="mx-auto max-w-3xl text-center">
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">
             Discover upcoming events on Eventra
           </h1>
           <p className="mt-3 text-base text-slate-600">
@@ -168,7 +168,7 @@ export function HomePage() {
             onSubmit={handleHeroSearchSubmit}
             className="mt-6 flex flex-col gap-3 sm:flex-row"
           >
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <label htmlFor="hero-search-name" className="sr-only">
                 Search events by name
               </label>
@@ -192,7 +192,7 @@ export function HomePage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               Search
             </button>
@@ -248,7 +248,7 @@ export function HomePage() {
             <EventGrid events={events} />
 
             {(offset > 0 || events.length === PAGE_LIMIT) && (
-              <div className="flex items-center justify-between border-t border-slate-200 pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
                 <button
                   type="button"
                   onClick={handlePreviousPage}

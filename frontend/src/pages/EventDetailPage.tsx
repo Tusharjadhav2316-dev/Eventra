@@ -232,29 +232,29 @@ export function EventDetailPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-7">
-          <div className={`flex flex-wrap items-center justify-between gap-3 px-6 py-5 ${theme.bannerClass}`}>
-            <div className="flex items-center gap-3">
-              <div className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white shadow-xs">
+        <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-7">
+          <div className={`flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6 sm:py-5 ${theme.bannerClass}`}>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white shadow-xs">
                 <CategoryIcon className={`h-6 w-6 ${theme.iconClass}`} aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span
-                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${theme.chipClass}`}
+                  className={`inline-flex max-w-full items-center break-words rounded-full border px-2.5 py-0.5 text-xs font-semibold ${theme.chipClass}`}
                 >
                   {event.category}
                 </span>
               </div>
             </div>
 
-            <span className="rounded-md bg-white/80 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
+            <span className="max-w-full break-all rounded-md bg-white/80 px-2.5 py-1 font-mono text-xs font-semibold text-slate-700">
               {event.event_code}
             </span>
           </div>
 
-          <div className="space-y-6 p-6 sm:p-8">
+          <div className="space-y-6 p-5 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
                 {event.name}
               </h1>
 
@@ -271,13 +271,13 @@ export function EventDetailPage() {
             </div>
 
             <dl className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
-              <div className="flex items-start gap-2.5">
+              <div className="flex min-w-0 items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Venue
                   </dt>
-                  <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                  <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900">
                     {event.venue}
                   </dd>
                 </div>
@@ -327,7 +327,7 @@ export function EventDetailPage() {
 
         <aside
           aria-label="Ticket booking"
-          className="h-fit rounded-xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-5"
+          className="h-fit min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 lg:col-span-5"
         >
           <h2 className="text-lg font-semibold text-slate-900">Book Tickets</h2>
 

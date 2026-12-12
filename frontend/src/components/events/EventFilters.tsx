@@ -133,7 +133,7 @@ export function EventFilters({
 
       <form noValidate onSubmit={handleFormSubmit} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="filter-venue"
               className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -151,7 +151,7 @@ export function EventFilters({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="filter-category"
               className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -175,8 +175,8 @@ export function EventFilters({
             </datalist>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-3">
+            <div className="min-w-0">
               <label
                 htmlFor="filter-min-price"
                 className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -196,7 +196,7 @@ export function EventFilters({
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="filter-max-price"
                 className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -217,7 +217,7 @@ export function EventFilters({
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="filter-start-date"
               className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -234,7 +234,7 @@ export function EventFilters({
             />
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label
               htmlFor="filter-end-date"
               className="mb-1.5 block text-sm font-medium text-slate-700"
@@ -251,11 +251,11 @@ export function EventFilters({
             />
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-1"
             >
               Apply Filters
             </button>
@@ -263,7 +263,7 @@ export function EventFilters({
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
             >
               <RotateCcw className="h-4 w-4" aria-hidden="true" />
               <span>Clear Filters</span>

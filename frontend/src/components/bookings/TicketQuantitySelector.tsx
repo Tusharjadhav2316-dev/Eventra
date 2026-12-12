@@ -74,13 +74,13 @@ export function TicketQuantitySelector({
           Number of tickets
         </label>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             aria-label="Decrease ticket quantity"
             disabled={disabled || !hasSeats || quantity <= 1}
             onClick={() => handleStep(-1)}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -98,7 +98,7 @@ export function TicketQuantitySelector({
             onChange={handleInputChange}
             aria-invalid={Boolean(validationMessage)}
             aria-describedby={validationMessage ? 'ticket-quantity-error' : undefined}
-            className={`min-h-11 w-24 rounded-lg border bg-white px-3 py-2 text-center text-sm font-semibold tabular-nums text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-100 ${
+            className={`min-h-11 min-w-0 flex-1 max-w-28 rounded-lg border bg-white px-3 py-2 text-center text-sm font-semibold tabular-nums text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-slate-100 ${
               validationMessage
                 ? 'border-red-600 focus-visible:ring-red-600'
                 : 'border-slate-300 focus-visible:ring-indigo-600'

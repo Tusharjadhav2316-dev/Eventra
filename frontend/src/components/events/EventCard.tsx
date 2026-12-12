@@ -14,27 +14,27 @@ export function EventCard({ event }: EventCardProps) {
   const seatBadge = getSeatAvailabilityBadge(event.available_seats)
 
   return (
-    <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
-      <div className={`flex items-center justify-between px-5 py-4 ${theme.bannerClass}`}>
-        <div className="flex items-center gap-2.5">
-          <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white shadow-xs">
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
+      <div className={`flex flex-wrap items-center justify-between gap-2 px-5 py-4 ${theme.bannerClass}`}>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white shadow-xs">
             <CategoryIcon className={`h-5 w-5 ${theme.iconClass}`} aria-hidden="true" />
           </div>
           <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${theme.chipClass}`}
+            className={`inline-flex max-w-full items-center break-words rounded-full border px-2.5 py-0.5 text-xs font-semibold ${theme.chipClass}`}
           >
             {event.category}
           </span>
         </div>
 
-        <span className="font-mono text-xs font-medium text-slate-600">
+        <span className="min-w-0 break-all font-mono text-xs font-medium text-slate-600">
           {event.event_code}
         </span>
       </div>
 
       <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
-        <div>
-          <h3 className="text-lg font-semibold leading-snug text-slate-900">
+        <div className="min-w-0">
+          <h3 className="break-words text-lg font-semibold leading-snug text-slate-900">
             {event.name}
           </h3>
 

@@ -139,31 +139,33 @@ export function BookingConfirmationPage() {
         </dl>
 
         {event && (
-          <div className="mt-6 rounded-lg border border-slate-200 p-4">
+          <div className="mt-6 min-w-0 rounded-lg border border-slate-200 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold text-slate-900">{event.name}</h2>
-              <span className="font-mono text-xs font-medium text-slate-600">
+              <h2 className="min-w-0 break-words text-base font-semibold text-slate-900">
+                {event.name}
+              </h2>
+              <span className="break-all font-mono text-xs font-medium text-slate-600">
                 {event.event_code}
               </span>
             </div>
 
             <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              <span className="inline-flex min-w-0 items-center gap-1.5 break-words">
+                <MapPin className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                 {event.venue}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Calendar className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                <Calendar className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                 {formatEventDateTime(event.event_datetime)}
               </span>
             </div>
           </div>
         )}
 
-        <div className="mt-8 flex flex-wrap items-center gap-3">
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           <Link
             to="/bookings"
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
           >
             <span>View My Bookings</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -171,7 +173,7 @@ export function BookingConfirmationPage() {
 
           <Link
             to="/"
-            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2 sm:w-auto"
           >
             Browse More Events
           </Link>
