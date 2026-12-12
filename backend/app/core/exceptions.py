@@ -12,3 +12,19 @@ class InvalidJWTConfigurationError(RuntimeError):
 
 class InvalidTokenError(Exception):
     """Raised when an access token fails signature, expiration, or claim validation."""
+
+
+class DuplicateEventCodeError(Exception):
+    """Raised when attempting to persist an event with an existing event_code."""
+
+
+class EventNotFoundError(Exception):
+    """Raised when a requested event does not exist."""
+
+
+class EventInventoryError(Exception):
+    """Raised when an event inventory update violates seat-management rules."""
+
+
+class EventHasBookingsError(Exception):
+    """Raised when attempting to delete an event that has booking history."""
