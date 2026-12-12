@@ -79,6 +79,14 @@ export function MainLayout({ children }: MainLayoutProps) {
                 >
                   My Bookings
                 </Link>
+                {user.role === 'admin' && (
+                  <Link
+                    to="/admin"
+                    className="text-sm font-medium text-slate-700 transition-colors hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                  >
+                    Admin Dashboard
+                  </Link>
+                )}
                 <span className="text-sm font-medium text-slate-700">{user.name}</span>
                 {user.role === 'admin' && (
                   <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
@@ -139,6 +147,15 @@ export function MainLayout({ children }: MainLayoutProps) {
                   >
                     My Bookings
                   </Link>
+                  {user.role === 'admin' && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex min-h-11 items-center rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      Admin Dashboard
+                    </Link>
+                  )}
                   <div className="flex items-center justify-between px-2 py-1">
                     <span className="text-sm font-medium text-slate-700">{user.name}</span>
                     {user.role === 'admin' && (

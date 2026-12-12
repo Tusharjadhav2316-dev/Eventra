@@ -22,10 +22,10 @@ describe('App & Navigation Shell', () => {
     expect(screen.getByRole('link', { name: /register/i })).toHaveAttribute('href', '/register')
   })
 
-  it('renders authenticated user details and invokes logout from navbar', async () => {
+  it('shows Admin navigation link only for authenticated admins and invokes logout', async () => {
     const user = userEvent.setup()
     const logoutMock = vi.fn()
-    const authValue: AuthContextValue = {
+    const adminAuth: AuthContextValue = {
       user: {
         id: 2,
         name: 'Neha Admin',
@@ -40,8 +40,8 @@ describe('App & Navigation Shell', () => {
       logout: logoutMock,
     }
 
-    render(
-      <AuthContext.Provider value={authValue}>
+    const { rerender } = render(
+      <AuthContext.Provider value={adminAuth}>
         <MemoryRouter>
           <MainLayout>
             <div>Dashboard Content</div>
@@ -51,10 +51,43 @@ describe('App & Navigation Shell', () => {
     )
 
     expect(screen.getByText('Neha Admin')).toBeInTheDocument()
-    expect(screen.getByText(/^admin$/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^admin dashboard$/i })).toHaveAttribute(
+      'href',
+      '/admin',
+    )
+    expect(screen.getByRole('link', { name: /my bookings/i })).toHaveAttribute(
+      'href',
+      '/bookings',
+    )
     expect(screen.queryByRole('link', { name: /login/i })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /logout/i }))
     expect(logoutMock).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <AuthContext.Provider
+        value={{
+          ...adminAuth,
+          user: {
+            id: 3,
+            name: 'Aarav Customer',
+            email: 'aarav@example.com',
+            role: 'customer',
+            created_at: '2026-12-12T07:00:00Z',
+          },
+        }}
+      >
+        <MemoryRouter>
+          <MainLayout>
+            <div>Customer Content</div>
+          </MainLayout>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(screen.getByText('Aarav Customer')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: /^admin dashboard$/i }),
+    ).not.toBeInTheDocument()
   })
 })
