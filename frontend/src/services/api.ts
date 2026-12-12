@@ -45,6 +45,23 @@ function normalizePath(url?: string): string {
   return url.split('?')[0] ?? ''
 }
 
+function isPublicEndpoint(config: InternalAxiosRequestConfig): boolean {
+  const path = normalizePath(config.url)
+  if (PUBLIC_NO_AUTH_PATHS.has(path)) {
+    return true
+  }
+  const method = config.method?.toLowerCase() ?? 'get'
+  if (
+    method === 'get'
+    && (path === '/api/events'
+      || path === '/api/events/search'
+      || /^\/api\/events\/\d+$/.test(path))
+  ) {
+    return true
+  }
+  return false
+}
+
 export const apiClient = axios.create({
   baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   headers: {
@@ -54,8 +71,7 @@ export const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const path = normalizePath(config.url)
-  if (PUBLIC_NO_AUTH_PATHS.has(path)) {
+  if (isPublicEndpoint(config)) {
     return config
   }
 

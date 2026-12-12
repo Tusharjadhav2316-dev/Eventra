@@ -8,6 +8,22 @@ export interface NormalizedApiError {
   isNetworkError: boolean
 }
 
+export class ApiServiceError extends Error implements NormalizedApiError {
+  status: number | null
+  fieldErrors: Record<string, string>
+  isUnauthorized: boolean
+  isNetworkError: boolean
+
+  constructor(normalized: NormalizedApiError) {
+    super(normalized.message)
+    this.name = 'ApiServiceError'
+    this.status = normalized.status
+    this.fieldErrors = normalized.fieldErrors
+    this.isUnauthorized = normalized.isUnauthorized
+    this.isNetworkError = normalized.isNetworkError
+  }
+}
+
 interface ValidationIssue {
   loc?: unknown
   msg?: unknown
@@ -91,6 +107,16 @@ export function normalizeApiError(
   error: unknown,
   fallbackMessage: string = DEFAULT_FALLBACK_MESSAGE,
 ): NormalizedApiError {
+  if (error instanceof ApiServiceError) {
+    return {
+      status: error.status,
+      message: error.message,
+      fieldErrors: error.fieldErrors,
+      isUnauthorized: error.isUnauthorized,
+      isNetworkError: error.isNetworkError,
+    }
+  }
+
   if (!axios.isAxiosError(error)) {
     return {
       status: null,
