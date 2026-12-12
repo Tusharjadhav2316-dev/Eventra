@@ -74,3 +74,27 @@ export const EVENT_CATEGORY_PRESETS = [
 export function getCategoryTheme(category: string): CategoryTheme {
   return CATEGORY_THEMES[category.trim().toLowerCase()] ?? DEFAULT_THEME
 }
+
+export interface SeatAvailabilityBadge {
+  label: string
+  className: string
+}
+
+export function getSeatAvailabilityBadge(availableSeats: number): SeatAvailabilityBadge {
+  if (availableSeats <= 0) {
+    return {
+      label: 'Sold Out',
+      className: 'border-red-200 bg-red-50 text-red-800',
+    }
+  }
+  if (availableSeats <= 5) {
+    return {
+      label: `Only ${availableSeats} ${availableSeats === 1 ? 'seat' : 'seats'} left`,
+      className: 'border-amber-200 bg-amber-50 text-amber-900',
+    }
+  }
+  return {
+    label: `${availableSeats} seats available`,
+    className: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  }
+}

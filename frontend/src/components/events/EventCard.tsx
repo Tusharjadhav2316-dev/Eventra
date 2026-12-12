@@ -2,35 +2,16 @@ import { Calendar, MapPin, Ticket } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { EventItem } from '../../types/event'
 import { formatEventDateTime, formatPriceINR } from '../../utils/formatters'
-import { getCategoryTheme } from './eventCategoryTheme'
+import { getCategoryTheme, getSeatAvailabilityBadge } from './eventCategoryTheme'
 
 interface EventCardProps {
   event: EventItem
 }
 
-function getSeatBadge(availableSeats: number): { label: string; className: string } {
-  if (availableSeats <= 0) {
-    return {
-      label: 'Sold Out',
-      className: 'border-red-200 bg-red-50 text-red-800',
-    }
-  }
-  if (availableSeats <= 5) {
-    return {
-      label: `Only ${availableSeats} ${availableSeats === 1 ? 'seat' : 'seats'} left`,
-      className: 'border-amber-200 bg-amber-50 text-amber-900',
-    }
-  }
-  return {
-    label: `${availableSeats} seats available`,
-    className: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  }
-}
-
 export function EventCard({ event }: EventCardProps) {
   const theme = getCategoryTheme(event.category)
   const CategoryIcon = theme.Icon
-  const seatBadge = getSeatBadge(event.available_seats)
+  const seatBadge = getSeatAvailabilityBadge(event.available_seats)
 
   return (
     <article className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs transition-colors hover:border-slate-300">
