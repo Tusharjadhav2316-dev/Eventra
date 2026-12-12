@@ -14,3 +14,16 @@ export interface BookingResponse {
   booking_datetime: string
   status: BookingStatus
 }
+
+export interface BookingEventSummary {
+  id: number
+  event_code: string
+  name: string
+  venue: string
+  category: string
+  event_datetime: string
+}
+
+export interface BookingHistoryItem extends BookingResponse {
+  event: BookingEventSummary
+}
