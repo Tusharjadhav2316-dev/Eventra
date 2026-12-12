@@ -55,3 +55,22 @@ export async function searchEvents(
     )
   }
 }
+
+export async function getEventById(
+  eventId: number | string,
+  signal?: AbortSignal,
+): Promise<EventItem> {
+  try {
+    const response = await apiClient.get<EventItem>(`/api/events/${eventId}`, {
+      signal,
+    })
+    return response.data
+  } catch (error) {
+    if (axios.isCancel(error)) {
+      throw error
+    }
+    throw new ApiServiceError(
+      normalizeApiError(error, 'Unable to load event details. Please try again.'),
+    )
+  }
+}
