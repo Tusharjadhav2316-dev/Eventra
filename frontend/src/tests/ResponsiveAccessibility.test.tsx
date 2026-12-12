@@ -149,7 +149,7 @@ describe('Responsive & Accessibility Hardening', () => {
   it('renders AdminEventTable as a single semantic responsive table with wrapping classes and unique actions', () => {
     render(
       <MemoryRouter>
-        <AdminEventTable events={[longEvent]} onDeleteRequest={vi.fn()} />
+        <AdminEventTable events={[longEvent]} onRequestDelete={vi.fn()} />
       </MemoryRouter>,
     )
 
