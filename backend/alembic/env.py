@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config, pool
 
+import app.models  # noqa: F401
 from alembic import context
 from app.core.config import get_settings
 from app.database.base import Base
@@ -16,7 +17,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-if settings.database_url:
+if not config.get_main_option("sqlalchemy.url") and settings.database_url:
     config.set_main_option("sqlalchemy.url", settings.database_url)
 
 # add your model's MetaData object here
