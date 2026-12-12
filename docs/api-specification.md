@@ -1,0 +1,400 @@
+# Eventra — REST API Specification
+
+> **Base URL (Development):** `http://localhost:8000`
+> **Existing Setup Endpoint (Phase 0 — Unchanged):** `GET /api/health` → `200 OK` `{"status": "healthy", "application": "Eventra"}`
+
+---
+
+## Error Handling & HTTP Status Conventions
+
+| Condition | HTTP Status | Error Payload Format |
+| --- | --- | --- |
+| Pydantic schema / query type validation error (e.g., invalid email, `tickets: 0`, `tickets: 1.5`) | `422 Unprocessable Entity` | FastAPI standard validation list: `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` |
+| Invalid filter logic or malformed domain request (e.g., `min_price > max_price`) | `422 Unprocessable Entity` or `400 Bad Request` | `{"detail": "min_price cannot exceed max_price"}` |
+| Missing, malformed, or expired JWT; invalid login credentials | `401 Unauthorized` | `{"detail": "Could not validate credentials"}` / `{"detail": "Invalid email or password"}` |
+| Valid JWT, insufficient role (`customer` calling admin endpoint) or non-owner cancellation | `403 Forbidden` | `{"detail": "Admin privileges required"}` / `{"detail": "You are not authorized to cancel this booking"}` |
+| Missing event or booking ID | `404 Not Found` | `{"detail": "Event not found"}` / `{"detail": "Booking not found"}` |
+| Duplicate email, duplicate `event_code`, insufficient seats, sold-out/started event, duplicate cancellation, or deleting an event with bookings | `409 Conflict` | `{"detail": "Insufficient seats available"}` (clear domain message) |
+
+> **Auth Header Format:** `Authorization: Bearer <jwt_access_token>`
+
+---
+
+## 1. Authentication Endpoints
+
+### `POST /api/auth/register`
+- **Purpose:** Register a new customer account.
+- **Authentication:** None (public).
+- **Authorization:** Open to unauthenticated callers; always assigns `role = "customer"`.
+- **Request Body:**
+```json
+{
+  "name": "Aarav Sharma",
+  "email": "aarav@example.com",
+  "password": "StrongPassword123!"
+}
+```
+- **Example Successful Response (`201 Created`):**
+```json
+{
+  "id": 1,
+  "name": "Aarav Sharma",
+  "email": "aarav@example.com",
+  "role": "customer",
+  "created_at": "2026-12-12T07:00:00Z"
+}
+```
+- **Validation Rules:**
+  - `name`: required, non-empty string (1–120 chars after trim).
+  - `email`: required, valid email format, normalized to lowercase.
+  - `password`: required, minimum 8 characters **[Implementation Decision]**.
+- **Possible Error Responses:**
+  - `409 Conflict`: Email already registered (`{"detail": "Email is already registered"}`).
+  - `422 Unprocessable Entity`: Missing fields, invalid email format, or short password.
+
+---
+
+### `POST /api/auth/login`
+- **Purpose:** Verify user credentials and issue a JWT bearer token.
+- **Authentication:** None (public).
+- **Authorization:** Any registered user (`customer` or `admin`).
+- **Request Body:**
+```json
+{
+  "email": "aarav@example.com",
+  "password": "StrongPassword123!"
+}
+```
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "token_type": "bearer",
+  "user": {
+    "id": 1,
+    "name": "Aarav Sharma",
+    "email": "aarav@example.com",
+    "role": "customer"
+  }
+}
+```
+- **Validation Rules:**
+  - `email`: valid email format, normalized lowercase.
+  - `password`: non-empty string.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Unknown email or incorrect password (`{"detail": "Invalid email or password"}`).
+  - `422 Unprocessable Entity`: Missing or invalidly formatted email/password.
+
+---
+
+## 2. Event Management Endpoints
+
+### `POST /api/events`
+- **Purpose:** Create a new event.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** `admin` role only.
+- **Request Body:**
+```json
+{
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit",
+  "venue": "Bengaluru Convention Center",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T14:30:00Z",
+  "ticket_price": "1499.00",
+  "available_seats": 150
+}
+```
+- **Example Successful Response (`201 Created`):**
+```json
+{
+  "id": 1,
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit",
+  "venue": "Bengaluru Convention Center",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T14:30:00Z",
+  "ticket_price": "1499.00",
+  "available_seats": 150,
+  "created_at": "2026-12-12T07:10:00Z",
+  "updated_at": "2026-12-12T07:10:00Z"
+}
+```
+- **Validation Rules:**
+  - `event_code`: required, non-empty string (1–50 chars).
+  - `name`, `venue`, `category`: required, non-empty trimmed strings.
+  - `event_datetime`: required, timezone-aware ISO-8601 datetime (normalized to UTC); must be in the future **[Implementation Decision]**.
+  - `ticket_price`: required decimal `>= 0` (up to 2 decimal places).
+  - `available_seats`: required integer `>= 0`.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `403 Forbidden`: Authenticated user is not an `admin`.
+  - `409 Conflict`: `event_code` already exists.
+  - `422 Unprocessable Entity`: Missing fields, negative price/seats, non-integer seats, or invalid datetime.
+
+---
+
+### `GET /api/events`
+- **Purpose:** List upcoming events sorted chronologically.
+- **Authentication:** None (publicly accessible **[Confirmed Decision]**).
+- **Authorization:** Public.
+- **Query Parameters:**
+  - `limit` (optional integer, default `20`, min `1`, max `100`) **[Implementation Decision]**
+  - `offset` (optional integer, default `0`, min `0`) **[Implementation Decision]**
+- **Example Successful Response (`200 OK`):**
+```json
+[
+  {
+    "id": 1,
+    "event_code": "EVT-2026-TECH-01",
+    "name": "Craftsperson Engineering Summit",
+    "venue": "Bengaluru Convention Center",
+    "category": "Technology",
+    "event_datetime": "2027-01-20T14:30:00Z",
+    "ticket_price": "1499.00",
+    "available_seats": 150,
+    "created_at": "2026-12-12T07:10:00Z",
+    "updated_at": "2026-12-12T07:10:00Z"
+  }
+]
+```
+- **Validation Rules:**
+  - Only returns events with `event_datetime > current UTC time`.
+  - `limit` (`1..100`), `offset` (`>= 0`).
+- **Possible Error Responses:**
+  - `422 Unprocessable Entity`: Invalid `limit` or `offset`.
+
+---
+
+### `GET /api/events/search`
+- **Purpose:** Filter events using database-level criteria.
+- **Authentication:** None (publicly accessible **[Confirmed Decision]**).
+- **Authorization:** Public.
+- **Query Parameters (all optional):**
+  - `name` (string): Case-insensitive substring match on event name.
+  - `venue` (string): Case-insensitive substring match on venue.
+  - `category` (string): Case-insensitive exact match on category.
+  - `start_date` (ISO-8601 datetime): Inclusive lower bound for `event_datetime`.
+  - `end_date` (ISO-8601 datetime): Inclusive upper bound for `event_datetime`.
+  - `min_price` (decimal `>= 0`): Inclusive lower bound for `ticket_price`.
+  - `max_price` (decimal `>= 0`): Inclusive upper bound for `ticket_price`.
+  - `limit` (int `1..100`, default `20`), `offset` (int `>= 0`, default `0`) **[Implementation Decision]**.
+- **Example Successful Response (`200 OK`):**
+```json
+[
+  {
+    "id": 1,
+    "event_code": "EVT-2026-TECH-01",
+    "name": "Craftsperson Engineering Summit",
+    "venue": "Bengaluru Convention Center",
+    "category": "Technology",
+    "event_datetime": "2027-01-20T14:30:00Z",
+    "ticket_price": "1499.00",
+    "available_seats": 150,
+    "created_at": "2026-12-12T07:10:00Z",
+    "updated_at": "2026-12-12T07:10:00Z"
+  }
+]
+```
+- **Validation Rules:**
+  - `min_price >= 0`, `max_price >= 0`, and if both present `min_price <= max_price`.
+  - If both `start_date` and `end_date` present, `start_date <= end_date`.
+- **Possible Error Responses:**
+  - `422 Unprocessable Entity`: Negative prices, malformed dates, `min_price > max_price`, or `start_date > end_date`.
+
+---
+
+### `PUT /api/events/:id`
+- **Purpose:** Update an existing event's attributes.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** `admin` role only.
+- **Path Parameter:** `id` (integer event ID).
+- **Request Body:**
+```json
+{
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit (Updated)",
+  "venue": "Bengaluru Convention Center - Hall B",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T15:00:00Z",
+  "ticket_price": "1799.00",
+  "available_seats": 200
+}
+```
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "id": 1,
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit (Updated)",
+  "venue": "Bengaluru Convention Center - Hall B",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T15:00:00Z",
+  "ticket_price": "1799.00",
+  "available_seats": 200,
+  "created_at": "2026-12-12T07:10:00Z",
+  "updated_at": "2026-12-12T07:25:00Z"
+}
+```
+- **Validation Rules:** Same field rules as `POST /api/events`; existing bookings retain their original booking-time `unit_price` and `total_price`.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `403 Forbidden`: Caller is not `admin`.
+  - `404 Not Found`: Event ID does not exist.
+  - `409 Conflict`: `event_code` conflicts with a different event.
+  - `422 Unprocessable Entity`: Invalid field values.
+
+---
+
+### `DELETE /api/events/:id`
+- **Purpose:** Delete an event.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** `admin` role only.
+- **Path Parameter:** `id` (integer event ID).
+- **Example Successful Response (`204 No Content`):** Empty response body.
+- **Validation Rules:** Event must exist; **[Confirmed Decision]** cannot delete an event that has existing booking records (preserves booking history).
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `403 Forbidden`: Caller is not `admin`.
+  - `404 Not Found`: Event ID does not exist.
+  - `409 Conflict`: Event has existing bookings and cannot be deleted.
+
+---
+
+### `POST /api/events/:id/add-seats`
+- **Purpose:** Increment `available_seats` for an existing event atomically.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** `admin` role only.
+- **Path Parameter:** `id` (integer event ID).
+- **Request Body:**
+```json
+{
+  "seats": 25
+}
+```
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "id": 1,
+  "event_code": "EVT-2026-TECH-01",
+  "name": "Craftsperson Engineering Summit (Updated)",
+  "venue": "Bengaluru Convention Center - Hall B",
+  "category": "Technology",
+  "event_datetime": "2027-01-20T15:00:00Z",
+  "ticket_price": "1799.00",
+  "available_seats": 225,
+  "created_at": "2026-12-12T07:10:00Z",
+  "updated_at": "2026-12-12T07:30:00Z"
+}
+```
+- **Validation Rules:** `seats` must be a strict integer `>= 1`.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `403 Forbidden`: Caller is not `admin`.
+  - `404 Not Found`: Event ID does not exist.
+  - `422 Unprocessable Entity`: `seats <= 0` or non-integer (e.g. `1.5`).
+
+---
+
+## 3. Booking & Cancellation Endpoints
+
+### `POST /api/events/:id/book`
+- **Purpose:** Book tickets for an upcoming event in a concurrency-safe transaction.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** Any authenticated user (`customer` or `admin`).
+- **Path Parameter:** `id` (integer event ID).
+- **Request Body:**
+```json
+{
+  "tickets": 2
+}
+```
+- **Example Successful Response (`201 Created`):**
+```json
+{
+  "id": 10,
+  "user_id": 1,
+  "event_id": 1,
+  "tickets": 2,
+  "unit_price": "1499.00",
+  "total_price": "2998.00",
+  "booking_datetime": "2026-12-12T08:00:00Z",
+  "status": "CONFIRMED"
+}
+```
+- **Validation Rules:**
+  - `tickets`: strict integer `>= 1` (reject `0`, negative numbers, floats, strings).
+  - Event must exist (`404`).
+  - Event must not have started: `event.event_datetime > now(UTC)` (`409`).
+  - `event.available_seats >= tickets` checked under `FOR UPDATE` row lock (`409`).
+  - `unit_price = event.ticket_price` and `total_price = unit_price * tickets` computed server-side at booking time.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `404 Not Found`: Event ID does not exist.
+  - `409 Conflict`: Insufficient seats, sold-out event, or event has already started.
+  - `422 Unprocessable Entity`: `tickets < 1` or non-integer quantity.
+
+---
+
+### `GET /api/bookings/me`
+- **Purpose:** Retrieve all bookings belonging to the authenticated user.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** Returns only bookings where `booking.user_id == current_user.id`.
+- **Example Successful Response (`200 OK`):**
+```json
+[
+  {
+    "id": 10,
+    "user_id": 1,
+    "event_id": 1,
+    "tickets": 2,
+    "unit_price": "1499.00",
+    "total_price": "2998.00",
+    "booking_datetime": "2026-12-12T08:00:00Z",
+    "status": "CONFIRMED",
+    "event": {
+      "id": 1,
+      "event_code": "EVT-2026-TECH-01",
+      "name": "Craftsperson Engineering Summit",
+      "venue": "Bengaluru Convention Center",
+      "category": "Technology",
+      "event_datetime": "2027-01-20T14:30:00Z"
+    }
+  }
+]
+```
+- **Validation Rules:** Derived solely from authenticated JWT identity.
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+
+---
+
+### `POST /api/bookings/:id/cancel`
+- **Purpose:** Atomically cancel a confirmed booking before the event starts and restore booked seats once.
+- **Authentication:** Required (`Bearer` JWT).
+- **Authorization:** Booking owner only (`booking.user_id == current_user.id`).
+- **Path Parameter:** `id` (integer booking ID).
+- **Request Body:** None required.
+- **Example Successful Response (`200 OK`):**
+```json
+{
+  "id": 10,
+  "user_id": 1,
+  "event_id": 1,
+  "tickets": 2,
+  "unit_price": "1499.00",
+  "total_price": "2998.00",
+  "booking_datetime": "2026-12-12T08:00:00Z",
+  "status": "CANCELLED"
+}
+```
+- **Validation Rules:**
+  - Booking must exist (`404`).
+  - Caller must be booking owner (`403`).
+  - Booking `status` must be `"CONFIRMED"` (`409` if already `"CANCELLED"`).
+  - Event must not have started: `event.event_datetime > now(UTC)` (`409`).
+- **Possible Error Responses:**
+  - `401 Unauthorized`: Missing/invalid JWT.
+  - `403 Forbidden`: Booking belongs to another user.
+  - `404 Not Found`: Booking ID does not exist.
+  - `409 Conflict`: Booking already cancelled or event has already started.
