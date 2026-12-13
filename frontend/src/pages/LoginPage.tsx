@@ -16,15 +16,22 @@ interface LoginLocationState {
 
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/
 
+function resolvePostLoginPath(
+  locationState: LoginLocationState | null,
+  role?: string | null,
+): string {
+  const pathname = locationState?.from?.pathname
+  if (pathname && pathname.startsWith('/') && !pathname.startsWith('//')) {
+    return `${pathname}${locationState?.from?.search ?? ''}${locationState?.from?.hash ?? ''}`
+  }
+  return role === 'admin' ? '/admin' : '/'
+}
+
 export function LoginPage() {
-  const { isAuthenticated, isLoading, login } = useAuth()
+  const { user, isAuthenticated, isLoading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const locationState = (location.state as LoginLocationState | null) ?? null
-
-  const redirectTarget = locationState?.from?.pathname
-    ? `${locationState.from.pathname}${locationState.from.search ?? ''}${locationState.from.hash ?? ''}`
-    : '/'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -33,7 +40,12 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (!isLoading && isAuthenticated) {
-    return <Navigate to={redirectTarget} replace />
+    return (
+      <Navigate
+        to={resolvePostLoginPath(locationState, user?.role)}
+        replace
+      />
+    )
   }
 
   function validate(): Record<string, string> {
@@ -62,11 +74,13 @@ export function LoginPage() {
     setIsSubmitting(true)
 
     try {
-      await login({
+      const authenticatedUser = await login({
         email: email.trim(),
         password,
       })
-      navigate(redirectTarget, { replace: true })
+      navigate(resolvePostLoginPath(locationState, authenticatedUser.role), {
+        replace: true,
+      })
     } catch (error) {
       const normalized = normalizeApiError(error, 'Unable to sign in. Please try again.')
       setFieldErrors(normalized.fieldErrors)

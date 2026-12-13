@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import vercelConfig from '../../vercel.json'
 import App from '../App'
 import { AuthContext, type AuthContextValue } from '../context/authContextValue'
 import { MainLayout } from '../layouts/MainLayout'
@@ -149,5 +150,11 @@ describe('App & Navigation Shell', () => {
     expect(
       screen.queryByRole('navigation', { name: /mobile navigation/i }),
     ).not.toBeInTheDocument()
+  })
+
+  it('defines Vercel SPA catch-all rewrite to /index.html covering all client routes', () => {
+    expect(vercelConfig.rewrites).toEqual([
+      { source: '/(.*)', destination: '/index.html' },
+    ])
   })
 })
